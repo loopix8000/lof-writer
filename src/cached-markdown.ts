@@ -4,12 +4,15 @@ import { Markdown, MarkdownManager } from "@tiptap/markdown";
 import { Marked, type marked } from "marked";
 import { decodeHTMLStrict } from "entities";
 import { changedBlocks } from "./doc-index";
+import { escapeBlockMarkers, escapeEmptyListMarkers } from "../core/text.mjs";
 
 const originalParse = MarkdownManager.prototype.parse;
 // 주석을 가렸다가 글자로 되돌려 HTML 처리나 Markdown 구분선·목록으로 바뀌지 않게 한다.
+// 숫자나 기호만 있는 줄은 빈 목록 항목이 아니라 글자로 읽는다(주석을 가린 뒤에 처리해 주석 원문은 그대로 둔다).
 MarkdownManager.prototype.parse = function (markdown: string): JSONContent {
-  if (typeof markdown !== "string" || (!markdown.includes("<!--") && !markdown.includes("-->"))) {
-    return originalParse.call(this, markdown);
+  if (typeof markdown !== "string") return originalParse.call(this, markdown);
+  if (!markdown.includes("<!--") && !markdown.includes("-->")) {
+    return originalParse.call(this, escapeEmptyListMarkers(markdown));
   }
   const saved: string[] = [];
   const mask = (text: string) => {
@@ -20,7 +23,7 @@ MarkdownManager.prototype.parse = function (markdown: string): JSONContent {
   const masked = markdown
     .replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => comment.split("\n").map(mask).join("\n"))
     .replace(/-->/g, mask);
-  const doc = originalParse.call(this, masked);
+  const doc = originalParse.call(this, escapeEmptyListMarkers(masked));
   const restore = (node: JSONContent) => {
     if (typeof node.text === "string" && node.text.includes("\uE000JSDOC")) {
       node.text = node.text.replace(/\uE000JSDOC(\d+)\uE001/g, (_, i) => saved[Number(i)] ?? "");
@@ -31,11 +34,18 @@ MarkdownManager.prototype.parse = function (markdown: string): JSONContent {
   return doc;
 };
 
+const originalRender = MarkdownManager.prototype.renderNodeToMarkdown;
+// 문단 글이 줄 첫머리의 숫자·기호(2024.·-·#) 때문에 번호 목록·글머리 기호·제목으로 다시 읽히지 않게 한다.
+MarkdownManager.prototype.renderNodeToMarkdown = function (node, parentNode, index, level, meta) {
+  const markdown = originalRender.call(this, node, parentNode, index, level, meta);
+  return node?.type === "paragraph" && markdown ? escapeBlockMarkers(markdown) : markdown;
+};
+
 // 주석은 원문으로 읽으므로 직렬화가 붙인 문자 참조와 Markdown 이스케이프를 함께 푼다.
 function unescapeComments(markdown: string) {
   return markdown.includes("&lt;!--") || markdown.includes("--&gt;")
     ? markdown
-        .replace(/&lt;!--[\s\S]*?(?:--&gt;|$)/g, (comment) => decodeHTMLStrict(comment).replace(/\\([\\`*_[\]~])/g, "$1"))
+        .replace(/&lt;!--[\s\S]*?(?:--&gt;|$)/g, (comment) => decodeHTMLStrict(comment).replace(/\\([\\`*_[\]~.)\-+#>])/g, "$1"))
         .replaceAll("--&gt;", "-->")
     : markdown;
 }

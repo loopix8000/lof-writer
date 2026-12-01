@@ -104,6 +104,41 @@ export function splitSoftBreaks(markdown, hardBreaks) {
   return out.join("\n");
 }
 
+// 편집기 문단의 글이 줄 첫머리의 숫자·기호 때문에 Markdown 블록으로 다시 읽히지 않게 기호 앞에 역슬래시를 붙인다.
+// 번호 목록(2024.·1)), 글머리 기호(-·+), 제목(#), 인용(>), 구분선(---)이 대상이다. 강제 줄바꿈 다음 줄도 줄 첫머리로 본다.
+// 별표·밑줄은 직렬화가 이미 이스케이프한다.
+export function escapeBlockMarkers(paragraph) {
+  return paragraph
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^( {0,3})(\d{1,9})([.)])(?=\s|$)/, "$1$2\\$3")
+        .replace(/^( {0,3})([-+])(?=\s|$)/, "$1\\$2")
+        .replace(/^( {0,3})(#{1,6})(?=\s|$)/, "$1\\$2")
+        .replace(/^( {0,3})>/, "$1\\>")
+        .replace(/^( {0,3})(-(?:[ \t]*-){2,}[ \t]*)$/, "$1\\$2"),
+    )
+    .join("\n");
+}
+
+// 숫자만 있는 줄(2024.)이나 기호만 있는 줄(-)은 Markdown에서 내용이 빈 목록 항목이 되어 번호·기호가 표식으로만 그려지고
+// 복사하면 빠진다. 이런 줄은 글자로 읽는다. 코드 블록 안은 건드리지 않는다.
+export function escapeEmptyListMarkers(markdown) {
+  if (!/^ {0,3}(?:\d{1,9}[.)]|[-+*])[ \t]*$/m.test(markdown)) return markdown;
+  const fenceLine = /^\s*(```|~~~)/;
+  let fence = false;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (fenceLine.test(line)) fence = !fence;
+      if (fence) return line;
+      return line
+        .replace(/^( {0,3})(\d{1,9})([.)])([ \t]*)$/, "$1$2\\$3$4")
+        .replace(/^( {0,3})([-+*])([ \t]*)$/, "$1\\$2$3");
+    })
+    .join("\n");
+}
+
 export function plainText(markdown, { preserveParagraphBreaks = false, dividerText = "" } = {}) {
   function walk(tokens) {
     return tokens
