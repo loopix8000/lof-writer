@@ -684,6 +684,11 @@ export default function Writer({
           "aria-label": inactive ? "다른 그룹 원고 본문" : "원고 본문",
           "data-testid": visible ? (editable ? "manuscript" : "manuscript-readonly") : "",
           spellcheck: "false",
+          // Android 키보드(삼성 키보드 등)의 자동 교정·추천이 한글 조합 중에 끼어들지 않도록
+          // 원문 편집기(CodeMirror)와 같은 입력 속성을 준다.
+          autocorrect: "off",
+          autocapitalize: "off",
+          writingsuggestions: "false",
         },
         handleDOMEvents: {
           beforeinput: (view, event) => {
