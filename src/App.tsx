@@ -60,6 +60,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { applyGlassOpacity, setLiquidGlassEnabled } from "./liquid-glass";
+import { setEpisodeEditorEnabled } from "./episode-editor/preference";
 import {
   lineBreakDefault,
   normalizeStatus,
@@ -154,6 +155,10 @@ export default function App() {
     setLiquidGlassEnabled(prefs.liquidGlass !== false);
     applyGlassOpacity(prefs.liquidGlassOpacity);
   }, [prefs.liquidGlass, prefs.liquidGlassOpacity]);
+  // 새 집필 편집기(베타) 스위치는 편집기를 부르는 화면을 거치지 않고 Writer에 바로 알린다.
+  useLayoutEffect(() => {
+    setEpisodeEditorEnabled(prefs.episodeEditorBeta !== false);
+  }, [prefs.episodeEditorBeta]);
   const [lib, setLib] = useState<Library>(empty),
     [loaded, setLoaded] = useState(false),
     [view, setView] = useState("library"),

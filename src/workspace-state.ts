@@ -2,7 +2,7 @@ import { call } from "./types";
 
 export type EditorSelection = { anchor: number; head: number };
 export type EditorSession = { scope: string; documentId: string };
-type SelectionMode = "rich" | "source";
+type SelectionMode = "rich" | "source" | "episode";
 type WorkspaceState = {
   layout?: unknown;
   scroll?: Record<string, unknown>;

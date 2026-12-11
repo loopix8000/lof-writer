@@ -140,6 +140,28 @@ declare module "*.mjs" {
     pageViewEnabled: boolean;
     pageViewFlow: "vertical" | "responsive";
   };
+  // core/episode-text.mjs: 회차 편집기의 편집용 글 변환.
+  export function toEditText(body: string, manualLineBreak?: boolean):
+    { supported: boolean; text: string; reason?: string; line?: number };
+  export function fromEditText(text: string): string;
+  export function createEpisodeEncoder(): (lines: Iterable<string>) => string;
+  export function commentOpenAfter(line: string, open?: boolean): boolean;
+  export function parseEditLine(line: string, open?: boolean): {
+    kind: "p" | "empty" | "heading" | "hr" | "quote" | "bullet" | "task" | "ordered";
+    prefix: number;
+    level?: number;
+    checked?: boolean;
+    number?: number;
+    hides: { from: number; to: number; type: "prefix" | "mark" | "escape" }[];
+    spans: { from: number; to: number; type: "strong" | "em" | "del" }[];
+    comments: { from: number; to: number }[];
+    open: boolean;
+  };
+  export function editLineText(line: string, open?: boolean, comments?: boolean): string;
+  export function editPrefixLength(line: string, open?: boolean): number;
+  export function escapeEditText(text: string, start?: boolean): string;
+  export function editBlocks(lines: string[]): Int32Array;
+  export function countHardBreaks(body: string): number;
   export function replaceManuscriptSymbols(
     markdown: string,
     options?: {

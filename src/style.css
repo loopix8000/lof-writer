@@ -7025,3 +7025,199 @@ input.property-text {
 .memo-archive-body { min-height: 0; overflow-y: auto; }
 .memo-archive-entry { display: flex; align-items: center; min-width: 0; }
 .memo-archive-entry > .tree-item { flex: 1; min-width: 0; }
+
+/* 회차 편집기(CodeMirror): 서식 편집기의 조판을 줄(.cm-line) 단위로 입힌다.
+   줄 높이를 정확히 잴 수 있게 문단 간격은 margin 대신 padding으로 둔다. */
+.episode-editor .cm-editor {
+  flex: 1 0 auto;
+  min-height: 8em;
+  color: inherit;
+  background: transparent;
+}
+.episode-editor .cm-editor.cm-focused { outline: none; }
+.episode-editor .cm-scroller {
+  font-family: inherit;
+  line-height: inherit;
+  overflow: visible;
+}
+.episode-editor .cm-content { padding: 0; caret-color: var(--text); }
+.episode-editor .cm-selectionBackground { background: var(--selection-bg, #8ca8cf55) !important; }
+.episode-editor .cm-cursor { border-left-color: var(--text); }
+.episode-editor .cm-placeholder { color: var(--placeholder); }
+.episode-editor .cm-line {
+  position: relative;
+  padding: 0 0 var(--editor-block-gap, 1.05em);
+  text-indent: var(--editor-indent, 0);
+  text-align: var(--editor-text-align, left);
+}
+.episode-editor .ep-strong { font-weight: bold; }
+.episode-editor .ep-em { font-style: italic; }
+.episode-editor .ep-del { text-decoration: line-through; }
+.episode-editor .jsdoc-comment { color: var(--comment-text, #6a9955); }
+.episode-editor .cm-line.ep-heading {
+  font-size: 1.35em;
+  font-weight: bold;
+  text-indent: 0;
+  /* 앞 문단의 간격과 겹쳐 보이도록 제목 위 여백에서 문단 간격만큼 뺀다. */
+  padding-top: max(0px, calc(1.5em - var(--editor-block-gap, 1.05em) / 1.35));
+  padding-bottom: 0.7em;
+}
+.episode-editor .cm-line.ep-quote {
+  padding-left: 25px;
+  color: var(--muted);
+  background: linear-gradient(var(--border-hover), var(--border-hover)) no-repeat left top / 3px 100%;
+}
+.episode-editor .cm-line.ep-quote.ep-last {
+  padding-bottom: 20px;
+  background-size: 3px calc(100% - 20px);
+}
+.episode-editor .cm-line.ep-list { padding-left: 25px; }
+.episode-editor .cm-line.ep-list::before {
+  position: absolute;
+  left: 0;
+  width: 19px;
+  text-align: right;
+  text-indent: 0;
+  pointer-events: none;
+}
+.episode-editor .cm-line.ep-bullet::before { content: "•"; }
+.episode-editor .cm-line.ep-ordered::before { content: attr(data-marker); }
+.episode-editor .cm-line.ep-task { text-indent: 0; }
+.episode-editor .cm-line.ep-task::before {
+  content: "";
+  left: 2px;
+  top: calc((1lh - 16px) / 2);
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--muted);
+  border-radius: 3px;
+  font-size: 12px;
+  line-height: 13px;
+  text-align: center;
+}
+.episode-editor .cm-line.ep-task.ep-checked::before {
+  content: "✓";
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.episode-editor .cm-line.comment-line {
+  line-height: 1.3;
+  padding-bottom: 0;
+}
+.episode-editor .cm-line.comment-line + .cm-line:not(.comment-line) {
+  padding-top: var(--editor-block-gap, 1.05em);
+}
+/* 구분선: 글은 숨기고 조판 설정의 모양을 줄 위에 그린다. */
+.episode-editor .cm-line.ep-hr {
+  --ep-hr-box: 1em;
+  --ep-hr-top: max(0px, calc(max(var(--editor-block-gap, 1.05em), var(--editor-divider-padding-y, 1.5em)) - var(--editor-block-gap, 1.05em) - var(--ep-hr-box) / 2));
+  line-height: 1;
+  text-indent: 0;
+  padding-top: var(--ep-hr-top);
+  padding-bottom: max(0px, calc(var(--editor-divider-padding-y, 1.5em) - var(--ep-hr-box) / 2));
+}
+.episode-editor .cm-line.ep-hr::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(var(--ep-hr-top) + var(--ep-hr-box) / 2);
+  width: 100%;
+  transform: translate(-50%, -50%);
+  border-top: var(--editor-divider-thickness, 2px) solid var(--border);
+  pointer-events: none;
+}
+.episode-editor[data-divider-style="short"] .cm-line.ep-hr::after {
+  width: 28%;
+  min-width: 72px;
+}
+.episode-editor:is([data-divider-style="ornament"], [data-divider-style="stars"], [data-divider-style="custom"]) .cm-line.ep-hr {
+  --ep-hr-box: 1.6em;
+  --ep-hr-top: max(0px, calc(max(var(--editor-block-gap, 1.05em), var(--editor-divider-padding-y, 1.5em)) - var(--editor-block-gap, 1.05em)));
+  line-height: 1.6;
+  padding-bottom: var(--editor-divider-padding-y, 1.5em);
+}
+.episode-editor:is([data-divider-style="ornament"], [data-divider-style="stars"], [data-divider-style="custom"]) .cm-line.ep-hr::after {
+  width: auto;
+  border-top: 0;
+  line-height: 1;
+  white-space: nowrap;
+}
+.episode-editor[data-divider-style="ornament"] .cm-line.ep-hr::after {
+  content: "─── ✦ ───";
+  color: var(--muted);
+  font-size: 0.85em;
+  letter-spacing: 0.35em;
+}
+.episode-editor[data-divider-style="stars"] .cm-line.ep-hr::after {
+  content: "⁂";
+  color: var(--muted);
+  font-size: 1.15em;
+  letter-spacing: 0.2em;
+}
+.episode-editor[data-divider-style="custom"] .cm-line.ep-hr::after {
+  content: var(--editor-divider-text, "***");
+  color: inherit;
+  text-align: center;
+  white-space: pre;
+}
+
+/* 회차 편집기의 북마크 리본과 메모 아이콘: 본문 왼쪽 여백으로 내보낸 여백 칸(gutter)에 그린다. */
+.episode-editor .cm-gutters {
+  position: relative;
+  left: auto;
+  flex-shrink: 0;
+  width: 64px;
+  margin-left: -64px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+.episode-editor .ep-note-gutter { width: 22px; margin-right: 4px; }
+.episode-editor .ep-bookmark-gutter { width: 26px; }
+.episode-editor .cm-gutters .cm-gutterElement { position: relative; }
+.episode-editor.bookmarkable .ep-bookmark-gutter .cm-gutterElement::before,
+.episode-editor .ep-bookmark-gutter .cm-gutterElement.bookmarked::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  background-color: var(--bookmark);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E") no-repeat center 0.2em / 16px 16px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E") no-repeat center 0.2em / 16px 16px;
+  opacity: 0;
+}
+.episode-editor.bookmarkable .ep-bookmark-gutter .cm-gutterElement:hover::before {
+  opacity: 0.45;
+  transition: opacity 0.12s;
+}
+.episode-editor .ep-bookmark-gutter .cm-gutterElement.bookmarked::before { opacity: 1; }
+.episode-editor .cm-line.bookmark-target {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--bookmark) 9%, transparent);
+}
+.episode-editor .cm-line.bookmark-flash { animation: bookmark-flash 1.2s ease-out; }
+.episode-editor .ep-note-gutter .cm-gutterElement.noted { cursor: pointer; }
+.episode-editor .ep-note-gutter .cm-gutterElement.noted::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--accent);
+  opacity: 0.8;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z'/%3E%3Cpath d='M15 3v4a2 2 0 0 0 2 2h4'/%3E%3C/svg%3E") no-repeat center 0.2em / 15px 15px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z'/%3E%3Cpath d='M15 3v4a2 2 0 0 0 2 2h4'/%3E%3C/svg%3E") no-repeat center 0.2em / 15px 15px;
+}
+.mobile-app .episode-editor .cm-gutters {
+  width: 17px;
+  margin-left: -17px;
+  pointer-events: none;
+}
+.mobile-app .episode-editor .ep-note-gutter { display: none; }
+.mobile-app .episode-editor .ep-bookmark-gutter { width: 14px; }
+.mobile-app .episode-editor .ep-bookmark-gutter .cm-gutterElement::before {
+  -webkit-mask-position: center 0.22em;
+  mask-position: center 0.22em;
+  -webkit-mask-size: 14px 14px;
+  mask-size: 14px 14px;
+}

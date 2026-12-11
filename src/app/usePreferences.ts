@@ -12,6 +12,7 @@ export function usePreferences() {
     colorTheme: "modern",
     copyWithBlankLines: false,
     hideCovers: false,
+    episodeEditorBeta: true,
     liquidGlass: true,
     liquidGlassTopbar: false,
     liquidGlassOpacity: DEFAULT_GLASS_OPACITY,

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type MouseEvent } from "react";
 import { useEditor, useEditorState, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -58,9 +58,12 @@ import EditorFind, { FindHighlights } from "./EditorFind";
 import { searchLine, searchPattern } from "./search-pattern";
 import { readEditorSelection, saveEditorSelection, type EditorSession } from "./workspace-state";
 import type { UndoState } from "./useUndoState";
-import { useLiquidGlass } from "./liquid-glass";
+import FormatBar from "./FormatBar";
+import { toEditText } from "../core/episode-text.mjs";
+import { useEpisodeEditorEnabled } from "./episode-editor/preference";
 
 const SourceEditor = lazy(() => import("./SourceEditor"));
+const EpisodeEditor = lazy(() => import("./episode-editor/EpisodeEditor"));
 
 function clipboardTextParser(manual: boolean): NonNullable<EditorProps["clipboardTextParser"]> {
   return (text, $context, _plainText, view) => {
@@ -409,43 +412,7 @@ function toggleBookmarkWithFlash(view: EditorView, blockPos: number): boolean {
   }
   return true;
 }
-function FormatBar({ inactive, visible, children }: { inactive: boolean; visible: boolean; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [stuck, setStuck] = useState(false);
-  useLiquidGlass(ref, visible);
-  useLayoutEffect(() => {
-    const bar = ref.current, scroll = bar?.closest<HTMLElement>(".editor-scroll");
-    if (!bar || !scroll || !visible) return;
-    let frame: number | undefined;
-    const update = () => {
-      frame = undefined;
-      if (!scroll.clientHeight) return;
-      const top = Number.parseFloat(getComputedStyle(bar).top) || 0;
-      const edge = scroll.getBoundingClientRect().top + scroll.clientTop + top;
-      setStuck(scroll.scrollTop > 0 && bar.getBoundingClientRect().top <= edge + 0.5);
-    };
-    const schedule = () => { if (frame === undefined) frame = requestAnimationFrame(update); };
-    // 실제 고정 위치를 기준으로 판단하며 스크롤이나 막대 높이는 변경하지 않는다.
-    update();
-    scroll.addEventListener("scroll", schedule, { passive: true });
-    const resize = new ResizeObserver(schedule);
-    resize.observe(scroll);
-    resize.observe(bar);
-    if (bar.parentElement) resize.observe(bar.parentElement);
-    return () => {
-      scroll.removeEventListener("scroll", schedule);
-      resize.disconnect();
-      if (frame !== undefined) cancelAnimationFrame(frame);
-    };
-  }, [inactive, visible]);
-  const hidden = inactive && stuck;
-  return <div ref={ref} className={`format-bar${inactive ? " inactive" : ""}${stuck ? " is-stuck" : ""}`}
-    aria-hidden={hidden || undefined} aria-disabled={inactive || undefined} inert={inactive}>
-    {children}
-  </div>;
-}
-
-export default function Writer({
+function RichWriter({
   id,
   body,
   onChange,
@@ -1682,3 +1649,60 @@ export default function Writer({
   );
 }
 
+// 회차 원고는 설정의 스위치가 켜져 있으면 새 집필 편집기로 연다. 표·링크를 쓰는 문서(메모·플롯)와 원문 편집,
+// 새 편집기가 지원하지 않는 문법이 든 회차는 서식 편집기로 연다.
+export default function Writer(props: Parameters<typeof RichWriter>[0]) {
+  const enabled = useEpisodeEditorEnabled();
+  const candidate = enabled && !props.tables && !props.links && !props.source;
+  // 문서를 열 때 한 번만 판정한다. 편집하는 동안에는 편집기를 바꾸지 않는다.
+  const decision = useRef<{ key: string; text: string | null }>({ key: "", text: null });
+  const key = candidate ? props.id : "";
+  if (decision.current.key !== key) {
+    let text: string | null = null;
+    if (key && !requiresSource(props.body, { images: !!props.images })) {
+      const edit = toEditText(props.body, props.manualLineBreak === true);
+      if (edit.supported) text = edit.text;
+    }
+    decision.current = { key, text };
+  }
+  const [fallback, setFallback] = useState("");
+  if (!candidate || decision.current.text === null || fallback === props.id) return <RichWriter {...props} />;
+  return (
+    <Suspense fallback={null}>
+      <EpisodeEditor
+        key={props.id}
+        id={props.id}
+        body={props.body}
+        revision={props.revision}
+        initialText={decision.current.text}
+        onChange={props.onChange}
+        onUnsupported={() => setFallback(props.id)}
+        countingRules={props.countingRules}
+        fontSize={props.fontSize}
+        lineHeight={props.lineHeight}
+        typingOptions={props.typingOptions}
+        editorStyle={props.editorStyle}
+        readOnly={props.readOnly}
+        inactive={props.inactive}
+        visible={props.visible}
+        allowReadOnlyAnnotations={props.allowReadOnlyAnnotations}
+        manualLineBreak={props.manualLineBreak}
+        copyWithBlankLines={props.copyWithBlankLines}
+        reveal={props.reveal}
+        onToggleSource={props.onToggleSource}
+        onReplaceSymbols={props.onReplaceSymbols}
+        lineBreak={props.lineBreak}
+        bookmarks={props.bookmarks}
+        onBookmarksChange={props.onBookmarksChange}
+        jumpToBookmark={props.jumpToBookmark}
+        onQuickNote={props.onQuickNote}
+        notes={props.notes}
+        onOpenNotes={props.onOpenNotes}
+        contextMenu={props.contextMenu}
+        onCursorLine={props.onCursorLine}
+        onUndoStateChange={props.onUndoStateChange}
+        session={props.session}
+      />
+    </Suspense>
+  );
+}
