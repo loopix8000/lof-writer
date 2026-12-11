@@ -4,7 +4,7 @@ import { Markdown, MarkdownManager } from "@tiptap/markdown";
 import { Marked, type marked } from "marked";
 import { decodeHTMLStrict } from "entities";
 import { changedBlocks } from "./doc-index";
-import { escapeBlockMarkers, escapeEmptyListMarkers } from "../core/text.mjs";
+import { escapeBlockMarkers, escapeEmptyListMarkers, strikeTag } from "../core/text.mjs";
 
 const originalParse = MarkdownManager.prototype.parse;
 // 주석을 가렸다가 글자로 되돌려 HTML 처리나 Markdown 구분선·목록으로 바뀌지 않게 한다.
@@ -166,6 +166,7 @@ export function createCachedMarkdown() {
   }
 
   // 편집기마다 파서를 따로 만들어 탭을 열 때 확장이 전역 파서에 누적되지 않게 한다.
-  const extension = Markdown.configure({ marked: new Marked() as unknown as typeof marked });
+  // 물결표를 취소선으로 읽지 않고 <s>…</s>만 취소선으로 읽는다(core/text.mjs의 strikeTag).
+  const extension = Markdown.configure({ marked: new Marked(strikeTag) as unknown as typeof marked });
   return { document, extension, serialize };
 }

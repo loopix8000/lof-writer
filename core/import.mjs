@@ -18,7 +18,7 @@ function textContent(node, warnings) {
   for (const m of node.marks || []) {
     if (m.type === "bold") value = `**${value}**`;
     else if (m.type === "italic") value = `*${value}*`;
-    else if (m.type === "strike") value = `~~${value}~~`;
+    else if (m.type === "strike") value = `<s>${value}</s>`;
     else warnings.add(`지원하지 않는 서식: ${m.type} (원본 보관)`);
   }
   return value;

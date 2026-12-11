@@ -6,7 +6,8 @@ import { commentOpenBefore, hasComment } from "./decorations";
 
 export type MarkType = "strong" | "em" | "del";
 export type BlockType = "heading" | "quote" | "bullet" | "ordered";
-const MARKERS: Record<MarkType, string> = { strong: "**", em: "*", del: "~~" };
+// 여는 기호와 닫는 기호. 취소선은 물결표 대신 <s>…</s> 태그로 쓴다(서식 편집기와 같다).
+const MARKERS: Record<MarkType, [string, string]> = { strong: ["**", "**"], em: ["*", "*"], del: ["<s>", "</s>"] };
 
 export const parseLine = (state: EditorState, line: Line) =>
   parseEditLine(line.text, commentOpenBefore(state.doc, line.number, state.field(hasComment)));
@@ -22,14 +23,14 @@ function selectedLines(state: EditorState) {
   return lines;
 }
 
-// 굵게·기울임·취소선을 넣거나 뺀다. 서식 기호(** · * · ~~)를 글에 넣고 빼는 방식이다.
+// 굵게·기울임·취소선을 넣거나 뺀다. 서식 기호(** · * · <s></s>)를 글에 넣고 빼는 방식이다.
 export function toggleMark(view: EditorView, type: MarkType) {
   const { state } = view;
   if (state.readOnly) return false;
-  const marker = MARKERS[type], size = marker.length, selection = state.selection.main;
+  const [open, close] = MARKERS[type], selection = state.selection.main;
   const removeSpan = (line: Line, span: { from: number; to: number }): ChangeSpec[] => [
-    { from: line.from + span.from - size, to: line.from + span.from },
-    { from: line.from + span.to, to: line.from + span.to + size },
+    { from: line.from + span.from - open.length, to: line.from + span.from },
+    { from: line.from + span.to, to: line.from + span.to + close.length },
   ];
   if (selection.empty) {
     const line = state.doc.lineAt(selection.head), offset = selection.head - line.from;
@@ -39,8 +40,8 @@ export function toggleMark(view: EditorView, type: MarkType) {
       view.dispatch({ changes, selection: { anchor: changes.mapPos(selection.head, -1) }, userEvent: "input" });
     } else {
       view.dispatch({
-        changes: { from: selection.head, insert: marker + marker },
-        selection: { anchor: selection.head + size },
+        changes: { from: selection.head, insert: open + close },
+        selection: { anchor: selection.head + open.length },
         userEvent: "input",
       });
     }
@@ -58,7 +59,7 @@ export function toggleMark(view: EditorView, type: MarkType) {
     const spans = parsed.spans.filter((item) => item.type === type);
     segments.push({
       line, from, to, spans,
-      covered: spans.find((item) => item.from - size <= from && to <= item.to + size),
+      covered: spans.find((item) => item.from - open.length <= from && to <= item.to + close.length),
     });
   }
   if (!segments.length) return false;
@@ -69,8 +70,8 @@ export function toggleMark(view: EditorView, type: MarkType) {
     else if (!segment.covered) {
       // 구간 안에 이미 있던 같은 서식은 풀고 구간 전체를 한 번 감싼다.
       for (const span of segment.spans)
-        if (span.from - size >= segment.from && span.to + size <= segment.to) changes.push(...removeSpan(segment.line, span));
-      changes.push({ from: segment.line.from + segment.from, insert: marker }, { from: segment.line.from + segment.to, insert: marker });
+        if (span.from - open.length >= segment.from && span.to + close.length <= segment.to) changes.push(...removeSpan(segment.line, span));
+      changes.push({ from: segment.line.from + segment.from, insert: open }, { from: segment.line.from + segment.to, insert: close });
     }
   }
   const set = state.changes(changes);

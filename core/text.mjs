@@ -1,8 +1,29 @@
 import { Marked } from "marked";
 import { decodeHTMLStrict } from "entities";
 
+// 취소선은 <s>…</s>(또는 <del>…</del>) 태그로만 쓴다. 물결표(~)는 원고에서 흔히 쓰는 문장 부호라
+// GFM의 물결표 취소선(~글~ · ~~글~~)은 읽지 않는다. 태그 안의 굵게·기울임은 그대로 읽는다.
+// 서식 편집기·통계·미리보기가 같은 규칙으로 읽도록 marked 인스턴스마다 이 확장을 쓴다.
+export const strikeTag = {
+  // marked는 바꾼 규칙이 false를 돌려줄 때만 기본 규칙으로 넘어가므로, undefined를 돌려줘 물결표 규칙을 끈다.
+  tokenizer: { del() { return undefined; } },
+  extensions: [{
+    name: "strikeTag",
+    level: "inline",
+    start(src) {
+      const at = src.search(/<(?:s|del)>/i);
+      return at < 0 ? undefined : at;
+    },
+    tokenizer(src) {
+      const m = /^<(s|del)>([\s\S]*?)<\/\1>/i.exec(src);
+      if (!m) return undefined;
+      return { type: "del", raw: m[0], text: m[2], tokens: this.lexer.inlineTokens(m[2]) };
+    },
+  }],
+};
+
 // 편집기의 표·이미지 확장이 통계와 원문 보호 검사에 섞이지 않게 별도 파서를 사용한다.
-const textParser = new Marked();
+const textParser = new Marked(strikeTag);
 const COMMENT_MARKER = "\uE002";
 
 // 본문 주석(<!-- ... -->)을 제거한다.

@@ -54,6 +54,7 @@ import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { redoDepth, undoDepth } from "@tiptap/pm/history";
 import type { EditorProps, EditorView } from "@tiptap/pm/view";
 import { createCachedMarkdown } from "./cached-markdown";
+import { TagStrike } from "./strike-extension";
 import EditorFind, { FindHighlights } from "./EditorFind";
 import { searchLine, searchPattern } from "./search-pattern";
 import { readEditorSelection, saveEditorSelection, type EditorSession } from "./workspace-state";
@@ -590,7 +591,10 @@ function RichWriter({
               }
             : false,
           underline: false,
+          // 취소선은 물결표 대신 <s> 태그로 저장하는 확장으로 바꿔 쓴다.
+          strike: false,
         }),
+        TagStrike,
         markdown.document,
         markdown.extension,
         FindHighlights,

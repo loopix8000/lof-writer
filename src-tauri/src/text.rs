@@ -109,8 +109,9 @@ fn process_inline(line: &str) -> String {
                 continue;
             }
         }
-        // Strong / emphasis / strike markers: **, *, __, _, ~~
-        if (chars[i] == '*' || chars[i] == '_' || chars[i] == '~')
+        // 굵게·기울임 기호: **, *, __, _
+        // 물결표(~)는 원고의 문장 부호라 취소선으로 읽지 않는다. 취소선은 <s>…</s> 태그로 쓰며 아래 HTML 태그 처리에서 지운다.
+        if (chars[i] == '*' || chars[i] == '_')
             && i + 1 < chars.len()
             && chars[i + 1] == chars[i]
         {
@@ -143,7 +144,7 @@ fn process_inline(line: &str) -> String {
         let start = i;
         i += 1;
         while i < chars.len()
-            && !matches!(chars[i], '\\' | '`' | '!' | '[' | '*' | '_' | '~' | '<')
+            && !matches!(chars[i], '\\' | '`' | '!' | '[' | '*' | '_' | '<')
         {
             i += 1;
         }

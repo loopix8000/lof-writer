@@ -1,8 +1,9 @@
 // 회차 본문(Markdown)과 회차 편집기의 편집용 글을 서로 바꾼다.
 //
-// 편집용 글은 한 줄이 한 문단이다. 줄머리 기호(## · > · - · 1. · - [ ])와 강조 기호(** · * · ~~)는 글에 그대로 두고
-// 편집기가 숨긴다. 그 밖의 글자([ ] < > & _ ` 와 짝 없는 * ~)는 보이는 그대로 두고, 저장할 때 서식 편집기의
+// 편집용 글은 한 줄이 한 문단이다. 줄머리 기호(## · > · - · 1. · - [ ])와 강조 기호(** · * · <s></s>)는 글에 그대로 두고
+// 편집기가 숨긴다. 그 밖의 글자([ ] < > & _ ` ~ 와 짝 없는 *)는 보이는 그대로 두고, 저장할 때 서식 편집기의
 // 저장 형식에 맞춰 이스케이프한다. 그래서 입력한 글자를 편집기가 바꿔 넣을 일이 없다.
+// 물결표(~)는 원고의 문장 부호라 취소선으로 읽지 않는다. 취소선은 <s>…</s> 태그로만 쓴다(core/text.mjs의 strikeTag와 같다).
 //
 // 저장 결과는 서식 편집기가 같은 원고를 읽고 저장한 본문과 같아야 한다. 같게 만들 수 없는 문법이 든 원고는
 // 지원하지 않는 원고로 판정하고, 그런 원고는 서식 편집기로 연다.
@@ -16,7 +17,9 @@ const ENTITY_TEXT = { lt: "<", gt: ">", quot: '"', amp: "&" };
 // 편집용 글에서 문단 첫머리에만 쓰는 이스케이프 대상. 줄머리 기호로 읽히지 않게 한다.
 const START_ESCAPES = "-+#>![";
 // 글자 그대로의 역슬래시 뒤에 오면 이스케이프로 읽힐 수 있는 글자.
-const AFTER_BACKSLASH = "\\*~-+#>![.)";
+const AFTER_BACKSLASH = "\\*<-+#>![.)";
+// 취소선 태그. 서식 편집기가 저장하는 표기(소문자 <s>)만 읽는다.
+const STRIKE_TAG = /^<\/?s>/;
 const MARK = {
   strong: ["\uE010", "\uE011"],
   em: ["\uE012", "\uE013"],
@@ -25,7 +28,7 @@ const MARK = {
 const COMMENT_MARK = ["\uE016", "\uE017"];
 
 const isSpace = (c) => c === "" || /\s/.test(c);
-// 강조 기호의 앞뒤 판정에서 물결표는 문장 부호로 보지 않는다(서식 편집기의 Markdown 해석과 같다).
+// 강조 기호의 앞뒤 판정에서 물결표는 문장 부호로 보지 않는다(서식 편집기가 쓰는 marked의 GFM 규칙과 같다).
 const isPunctuation = (c) => c !== "" && c !== "~" && PUNCTUATION.test(c);
 
 function charBefore(text, index, start) {
@@ -66,7 +69,7 @@ function scanInline(src, start, mode, open) {
       const next = src[i + 1] ?? "";
       const escaped = md
         ? next !== "" && ASCII_PUNCTUATION.test(next)
-        : next === "\\" || next === "*" || next === "~" ||
+        : next === "\\" || next === "*" || (next === "<" && STRIKE_TAG.test(src.slice(i + 1))) ||
           (i === start && next !== "" && START_ESCAPES.includes(next)) ||
           ((next === "." || next === ")") && i > start && /^\d{1,9}$/.test(src.slice(start, i)));
       if (escaped) {
@@ -75,12 +78,19 @@ function scanInline(src, start, mode, open) {
         i += 2;
         continue;
       }
-    } else if (c === "*" || c === "~") {
+    } else if (c === "*") {
       flush(i);
       let end = i + 1;
       while (src[end] === c) end++;
       items.push({ k: "run", ch: c, from: i, to: end });
       i = end;
+      continue;
+    } else if (c === "<" && STRIKE_TAG.test(src.slice(i, i + 4))) {
+      flush(i);
+      const close = src[i + 1] === "/";
+      const to = i + (close ? 4 : 3);
+      items.push({ k: "tag", close, from: i, to });
+      i = to;
       continue;
     } else if (md) {
       if (c === "&") {
@@ -109,10 +119,11 @@ function scanInline(src, start, mode, open) {
   return { items, open, reason };
 }
 
-// 강조 기호의 짝을 찾는다. 별표는 CommonMark의 강조 규칙을, 물결표 두 개는 취소선 규칙을 따른다.
+// 강조 기호의 짝을 찾는다. 별표는 CommonMark의 강조 규칙을 따르고, 취소선은 <s>에서 처음 나오는 </s>까지다.
 function resolveMarks(src, start, items, mode) {
-  const stars = [], tildes = [];
+  const stars = [], tags = [];
   for (const item of items) {
+    if (item.k === "tag") tags.push(item);
     if (item.k !== "run") continue;
     const before = charBefore(src, item.from, start), after = charAfter(src, item.to);
     const spaceBefore = isSpace(before), spaceAfter = isSpace(after);
@@ -123,8 +134,6 @@ function resolveMarks(src, start, items, mode) {
         canOpen: !spaceAfter && (!punctAfter || spaceBefore || punctBefore),
         canClose: !spaceBefore && (!punctBefore || spaceAfter || punctAfter),
       });
-    } else {
-      tildes.push({ from: item.from, to: item.to, length: item.to - item.from, canOpen: !spaceAfter, canClose: !spaceBefore });
     }
   }
   let pairs = [];
@@ -155,23 +164,18 @@ function resolveMarks(src, start, items, mode) {
   }
   let reason = "";
   const strikes = [];
-  let opener = null;
-  for (const run of tildes) {
-    if (run.length !== 2) continue;
-    if (!opener) {
-      if (run.canOpen) opener = run;
-    } else if (run.canClose) {
-      strikes.push({ type: "del", of: opener.from, ot: opener.to, cf: run.from, ct: run.to });
+  let opener = null, stray = false;
+  for (const tag of tags) {
+    if (!tag.close) {
+      if (opener) stray = true;
+      else opener = tag;
+    } else if (opener) {
+      strikes.push({ type: "del", of: opener.from, ot: opener.to, cf: tag.from, ct: tag.to });
       opener = null;
-    }
+    } else stray = true;
   }
-  if (mode === "md") {
-    // 물결표 하나로 감싼 글도 취소선으로 읽히므로, 그렇게 읽힐 수 있는 줄은 지원하지 않는다.
-    const singles = tildes.filter((run) => run.length === 1);
-    for (let a = 0; a < singles.length && !reason; a++)
-      for (let b = a + 1; b < singles.length; b++)
-        if (singles[a].canOpen && singles[b].canClose) { reason = "물결표 취소선"; break; }
-  }
+  // 짝이 없거나 겹친 태그는 서식 편집기가 지워 버리므로 본문에서는 지원하지 않고, 편집용 글에서는 글자로 둔다.
+  if ((stray || opener) && mode === "md") reason ||= "HTML 태그";
   // 굵게·기울임과 엇갈린 취소선은 본문에서는 지원하지 않고, 편집용 글에서는 글자로 둔다.
   const crossing = (strike) => pairs.some((pair) =>
     (strike.of < pair.of && pair.of < strike.cf && strike.cf < pair.cf) ||
@@ -195,6 +199,14 @@ function pieces(src, items, delims) {
   let d = 0;
   for (const item of items) {
     if (item.k === "comment") out.push({ k: "comment", from: item.from, to: item.to, raw: src.slice(item.from, item.to) });
+    else if (item.k === "tag") {
+      while (d < delims.length && delims[d].from < item.from) d++;
+      const delim = delims[d]?.from === item.from ? delims[d++] : null;
+      const raw = src.slice(item.from, item.to);
+      out.push(delim
+        ? { k: "delim", from: item.from, to: item.to, type: delim.type, open: delim.open, raw }
+        : { k: "lit", from: item.from, to: item.to, lit: raw });
+    }
     else if (item.k !== "run") out.push({ k: "lit", from: item.from, to: item.to, lit: item.lit, esc: item.k === "esc" });
     else {
       let at = item.from;
@@ -235,14 +247,19 @@ const renderMarkdown = (parts) =>
   parts.map((part) => (part.k === "lit" ? escapeMarkdownText(part.lit) : part.raw)).join("");
 
 function renderEdit(parts, escapeAll) {
-  const atoms = [];
+  const chars = [];
   for (const part of parts) {
-    if (part.k !== "lit") atoms.push({ out: part.raw });
-    else for (const c of part.lit) {
-      if (c === "\\") atoms.push({ out: "\\", backslash: true });
-      else atoms.push({ out: escapeAll && (c === "*" || c === "~") ? "\\" + c : c });
-    }
+    if (part.k !== "lit") chars.push({ raw: part.raw });
+    else for (const c of part.lit) chars.push({ c });
   }
+  // 글자 그대로의 <s>·</s>는 취소선 태그로 읽히지 않게 늘 이스케이프한다. 문자 참조(&lt;)는 조각이 나뉘므로 조각을 넘어 살핀다.
+  const litAhead = (index) => chars.slice(index, index + 4).map((item) => item.c ?? "\0").join("");
+  const atoms = chars.map((item, index) => {
+    if (item.c === undefined) return { out: item.raw };
+    if (item.c === "\\") return { out: "\\", backslash: true };
+    if (item.c === "<" && STRIKE_TAG.test(litAhead(index))) return { out: "\\<" };
+    return { out: escapeAll && item.c === "*" ? "\\*" : item.c };
+  });
   let text = "";
   atoms.forEach((atom, index) => {
     const next = atoms[index + 1]?.out[0] ?? "";
@@ -529,10 +546,10 @@ export function parseEditLine(line, open = false) {
   return result;
 }
 
-// 글자 그대로 넣을 글(붙여 넣은 글 등)을 편집용 글로 바꾼다. 별표·물결표나 줄머리 기호가 서식으로 읽히지 않게 한다.
+// 글자 그대로 넣을 글(붙여 넣은 글 등)을 편집용 글로 바꾼다. 별표·취소선 태그나 줄머리 기호가 서식으로 읽히지 않게 한다.
 // start는 문단 첫머리에 넣는지다.
 export function escapeEditText(text, start = false) {
-  if (!/[\\*~]/.test(text) && !(start && classifyEdit(text, false).kind !== "p")) return text;
+  if (!/[\\*<]/.test(text) && !(start && classifyEdit(text, false).kind !== "p")) return text;
   const parts = [{ k: "lit", lit: text }];
   for (const [escapeAll, first] of [[false, false], [false, true], [true, false], [true, true]]) {
     const body = renderEdit(parts, escapeAll), line = first ? escapeStart(body) : body;

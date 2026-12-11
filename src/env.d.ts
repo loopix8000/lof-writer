@@ -23,6 +23,7 @@ declare module "*.mjs" {
   export function escapeBlockMarkers(paragraph: string): string;
   export function escapeEmptyListMarkers(markdown: string): string;
   export function characterCount(text: string, spaces?: boolean): number;
+  export const strikeTag: import("marked").MarkedExtension;
   export function requiresSource(text: string, options?: { tables?: boolean; links?: boolean; images?: boolean }): boolean;
   export const DEFAULT_TEXT_REPLACEMENTS: {
     id: string;

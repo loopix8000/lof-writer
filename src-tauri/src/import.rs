@@ -46,7 +46,7 @@ fn text_content(node: &Value, warnings: &mut Vec<String>, seen: &mut HashSet<Str
             match mtype {
                 "bold" => value = format!("**{}**", value),
                 "italic" => value = format!("*{}*", value),
-                "strike" => value = format!("~~{}~~", value),
+                "strike" => value = format!("<s>{}</s>", value),
                 _ => {
                     let msg = format!("지원하지 않는 서식: {} (원본 보관)", mtype);
                     if seen.insert(msg.clone()) {
