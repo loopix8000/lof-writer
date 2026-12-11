@@ -1688,7 +1688,7 @@ body.sidebar-resizing * {
 .document-details > span {
   opacity: 0.65;
 }
-/* 편집 도구 막대는 원고를 내려도 위에 붙어 따라온다. 뒤로 본문이 비치지 않게 원고 배경(원고지 색이 있으면 그 색)을 깐다. */
+/* 편집 도구 막대는 원고를 내려도 위에 붙어 따라온다. 리퀴드 글라스가 켜지면 뒤 본문이 굴절돼 비치고, 아니면 원고 배경(원고지 색이 있으면 그 색)을 불투명하게 깐다. */
 .format-bar {
   display: flex;
   align-items: center;
@@ -1727,6 +1727,24 @@ body.sidebar-resizing * {
 .format-bar.inactive.is-stuck {
   /* 고정 막대가 가리던 본문을 드러내되 높이를 유지해 스크롤 위치를 보존한다. */
   visibility: hidden;
+}
+/* 리퀴드 글라스: 굴절·색수차는 liquid-glass.ts가 backdrop-filter로 걸고, 여기서는 비치는 정도와 가장자리 광택만 정한다.
+   불투명도(--glass-opacity)는 설정에서 조절한다. */
+.format-bar[data-liquid-glass] {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--textarea-bg-color, transparent) var(--glass-opacity, 60%), transparent),
+      color-mix(in srgb, var(--textarea-bg-color, transparent) var(--glass-opacity, 60%), transparent)
+    ),
+    color-mix(in srgb, var(--bg) var(--glass-opacity, 60%), transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.2);
+}
+.app.dark .format-bar[data-liquid-glass] {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.03);
 }
 /* 검색창은 스크롤 영역 밖에 떠 있어 원고와 편집 도구의 배치를 바꾸지 않는다. */
 .editor-find {
@@ -2796,6 +2814,50 @@ body.sidebar-resizing * {
 .settings-toggle input:disabled {
   opacity: 0.45;
   cursor: default;
+}
+/* 설정 목록 안의 슬라이더 줄. 토글 줄과 같은 여백·구분선을 쓴다. */
+.settings-range {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 13px 15px;
+  border-top: 1px solid var(--border);
+}
+.settings-range > span:first-child {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.settings-range small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.settings-range-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+.settings-range input[type="range"] {
+  width: 140px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  accent-color: var(--accent);
+}
+.settings-range output {
+  min-width: 3.2em;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 .settings-content .platform-picker {
   border: 0;

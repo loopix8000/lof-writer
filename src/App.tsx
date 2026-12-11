@@ -58,7 +58,8 @@ import {
   Trash2,
   X
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { applyGlassOpacity, setLiquidGlassEnabled } from "./liquid-glass";
 import {
   lineBreakDefault,
   normalizeStatus,
@@ -148,6 +149,11 @@ const empty: Library = {
 
 export default function App() {
   const { prefs, setPrefs, prefsRef, savePrefs, saveKindPrefs } = usePreferences();
+  // 리퀴드 글라스 설정은 PC·모바일 집필 화면이 함께 따르도록 문서 전체에 내린다.
+  useLayoutEffect(() => {
+    setLiquidGlassEnabled(prefs.liquidGlass !== false);
+    applyGlassOpacity(prefs.liquidGlassOpacity);
+  }, [prefs.liquidGlass, prefs.liquidGlassOpacity]);
   const [lib, setLib] = useState<Library>(empty),
     [loaded, setLoaded] = useState(false),
     [view, setView] = useState("library"),

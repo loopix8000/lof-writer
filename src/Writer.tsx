@@ -58,6 +58,7 @@ import EditorFind, { FindHighlights } from "./EditorFind";
 import { searchLine, searchPattern } from "./search-pattern";
 import { readEditorSelection, saveEditorSelection, type EditorSession } from "./workspace-state";
 import type { UndoState } from "./useUndoState";
+import { useLiquidGlass } from "./liquid-glass";
 
 const SourceEditor = lazy(() => import("./SourceEditor"));
 
@@ -411,6 +412,7 @@ function toggleBookmarkWithFlash(view: EditorView, blockPos: number): boolean {
 function FormatBar({ inactive, visible, children }: { inactive: boolean; visible: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
+  useLiquidGlass(ref, visible);
   useLayoutEffect(() => {
     const bar = ref.current, scroll = bar?.closest<HTMLElement>(".editor-scroll");
     if (!bar || !scroll || !visible) return;

@@ -21,6 +21,11 @@ import {
   Table2,
   Undo2,
 } from "lucide-react";
+import { useRef, type ReactNode } from "react";
+import { WRITER_GLASS, useLiquidGlass } from "../liquid-glass";
+
+// 더보기 메뉴는 블러 없이 굴절만 건다.
+const MENU_GLASS = { ...WRITER_GLASS, blur: 0 };
 
 const historyTools = [
   { action: "undo", label: "실행 취소", icon: Undo2 },
@@ -67,6 +72,8 @@ export default function MobileEditorToolbar({
   onAddPlot?: () => void;
   onAddMemo?: () => void;
 }) {
+  const pillRef = useRef<HTMLDivElement>(null);
+  useLiquidGlass(pillRef);
   const quickActions = [
     ...(onHistory ? [{ key: "history", label: "이력", icon: History, onClick: onHistory, lockable: false }] : []),
     ...(onSave ? [{ key: "save", label: "저장", icon: Save, onClick: onSave, lockable: true }] : []),
@@ -77,7 +84,7 @@ export default function MobileEditorToolbar({
 
   return (
     <div className="m-floating-pill-wrap">
-      <div className="m-floating-pill-bar" role="toolbar" aria-label="모바일 집필 툴바">
+      <div ref={pillRef} className="m-floating-pill-bar" role="toolbar" aria-label="모바일 집필 툴바">
         <div className="m-pill-scroll-track">
           {historyTools.map(({ action, label, icon: Icon }) => (
             <button
@@ -140,6 +147,23 @@ export default function MobileEditorToolbar({
           <MoreVertical size={19} strokeWidth={2} />
         </button>
       </div>
+    </div>
+  );
+}
+
+/** 하단 툴바의 더보기(⋮) 팝업. 툴바와 같은 굴절을 걸어 한 벌처럼 보이게 한다. */
+export function MobileMoreMenu({ label, children }: { label: string; children: ReactNode }) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  useLiquidGlass(menuRef, true, MENU_GLASS);
+  return (
+    <div
+      ref={menuRef}
+      className="m-floating-popup-menu"
+      role="menu"
+      aria-label={label}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {children}
     </div>
   );
 }

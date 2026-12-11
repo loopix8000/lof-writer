@@ -41,6 +41,7 @@ import AutocompleteSettings from "./AutocompleteSettings";
 import { EPISODE_GROUP_OPTIONS, episodeGroupSize } from "./file-tree-model";
 import { settingPages, type SettingsPage } from "./settings-pages";
 
+import GlassSettings from "./GlassSettings";
 import SettingsToggle from "./SettingsToggle";
 import TypesettingSettings from "./TypesettingSettings";
 
@@ -269,6 +270,7 @@ export default function SettingsContent({
                 checked={prefs.hideCovers === true}
                 onChange={(checked) => savePrefs({ hideCovers: checked }).catch(report)}
               />
+              <GlassSettings prefs={prefs} savePrefs={savePrefs} report={report} />
             </div>
             <h3>내 서재</h3>
             <div className="settings-grid">

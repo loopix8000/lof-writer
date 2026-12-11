@@ -36,7 +36,7 @@ import SyncIssueBanner from "../SyncIssueBanner";
 import { useSyncFileUpdates } from "../useSyncFileUpdates";
 import Writer from "../Writer";
 import { memoLinkSource, type DocumentLinkSource } from "../document-links";
-import MobileEditorToolbar, { MobileEditorMenuActions } from "./MobileEditorToolbar";
+import MobileEditorToolbar, { MobileEditorMenuActions, MobileMoreMenu } from "./MobileEditorToolbar";
 import {
   MobileActionSheet,
   MobileFolderPickerSheet,
@@ -917,12 +917,7 @@ export default function MobileMemoView({
             onClick={() => setEditorMenuOpen(false)}
             role="presentation"
           >
-            <div
-              className="m-floating-popup-menu"
-              role="menu"
-              aria-label="메모 더보기 메뉴"
-              onClick={(e) => e.stopPropagation()}
-            >
+            <MobileMoreMenu label="메모 더보기 메뉴">
               <MobileEditorMenuActions
                 tables={true}
                 manualLineBreak={!!memo.manualLineBreak}
@@ -992,7 +987,7 @@ export default function MobileMemoView({
                   <span>{memo.archived ? "보관함에서 꺼내기" : "보관함으로 이동"}</span>
                 </button>
               </div>
-            </div>
+            </MobileMoreMenu>
           </div>
         )}
 

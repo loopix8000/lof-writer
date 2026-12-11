@@ -75,7 +75,8 @@ import { useUndoState } from "../useUndoState";
 import useDocumentSearch from "../useDocumentSearch";
 import Writer from "../Writer";
 import type { QuickNoteSource } from "../QuickNote";
-import MobileEditorToolbar, { MobileEditorMenuActions } from "./MobileEditorToolbar";
+import MobileEditorToolbar, { MobileEditorMenuActions, MobileMoreMenu } from "./MobileEditorToolbar";
+import { useLiquidGlass } from "../liquid-glass";
 import {
   MobileActionSheet,
   MobileFolderPickerSheet,
@@ -266,6 +267,14 @@ export default function MobileEditorView({
   );
 
   const screenRef = useRef<HTMLDivElement>(null);
+  // 원고 위에 떠 있는 상단 바의 세 섬(서랍 버튼·제목·글자 수)에 리퀴드 글라스를 건다. 기본은 꺼져 있고 설정에서 켠다.
+  const topbarGlass = prefs.liquidGlassTopbar === true;
+  const treeButtonRef = useRef<HTMLButtonElement>(null);
+  const titleNavRef = useRef<HTMLDivElement>(null);
+  const charBadgeRef = useRef<HTMLButtonElement>(null);
+  useLiquidGlass(treeButtonRef, topbarGlass);
+  useLiquidGlass(titleNavRef, topbarGlass);
+  useLiquidGlass(charBadgeRef, topbarGlass);
   const suppressPointerUntil = useRef(0);
   // 가로 스와이프와 세로 스크롤·일반 탭을 구분한다.
   const touchRef = useRef<{
@@ -930,6 +939,7 @@ export default function MobileEditorView({
       <header className="m-topbar m-editor-topbar">
         <div className="m-editor-topbar-left">
           <button
+            ref={treeButtonRef}
             type="button"
             className="m-icon-btn"
             aria-label="파일 트리 열기 (왼쪽에서 슬라이드)"
@@ -944,6 +954,7 @@ export default function MobileEditorView({
         </div>
 
         <div
+          ref={titleNavRef}
           className="m-editor-title-nav"
           onTouchStart={handleTitleTouchStart}
           onTouchEnd={handleTitleTouchEnd}
@@ -1003,6 +1014,7 @@ export default function MobileEditorView({
 
         <div className="m-topbar-actions">
           <button
+            ref={charBadgeRef}
             type="button"
             className="m-char-badge-btn"
             aria-label={`${goalReached ? "목표 분량 달성 · " : ""}${charCountLabel} · 글자 수 및 위젯 보드 열기 (오른쪽에서 슬라이드)`}
@@ -1233,12 +1245,7 @@ export default function MobileEditorView({
           onClick={() => setMoreMenuOpen(false)}
           role="presentation"
         >
-          <div
-            className="m-floating-popup-menu"
-            role="menu"
-            aria-label="편집 및 원고 더보기 메뉴"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <MobileMoreMenu label="편집 및 원고 더보기 메뉴">
             <MobileEditorMenuActions
               disabled={isProtected}
               tables={active.kind === "memo" || active.kind === "plot"}
@@ -1326,7 +1333,7 @@ export default function MobileEditorView({
                 <span>영구 삭제</span>
               </button>
             </div>
-          </div>
+          </MobileMoreMenu>
         </div>
       )}
 
