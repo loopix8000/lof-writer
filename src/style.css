@@ -1733,10 +1733,10 @@ body.sidebar-resizing * {
 .format-bar[data-liquid-glass] {
   background:
     linear-gradient(
-      color-mix(in srgb, var(--textarea-bg-color, transparent) var(--glass-opacity, 60%), transparent),
-      color-mix(in srgb, var(--textarea-bg-color, transparent) var(--glass-opacity, 60%), transparent)
+      color-mix(in srgb, var(--textarea-bg-color, transparent) var(--glass-opacity, 65%), transparent),
+      color-mix(in srgb, var(--textarea-bg-color, transparent) var(--glass-opacity, 65%), transparent)
     ),
-    color-mix(in srgb, var(--bg) var(--glass-opacity, 60%), transparent);
+    color-mix(in srgb, var(--bg) var(--glass-opacity, 65%), transparent);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.55),
     inset 0 -1px 0 rgba(255, 255, 255, 0.2);

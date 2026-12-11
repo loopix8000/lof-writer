@@ -25,7 +25,7 @@ export interface LiquidGlassOptions {
 export const WRITER_GLASS: LiquidGlassOptions = { scale: 20, aberration: 0, bezel: 8, blur: 2.2 };
 
 /** 유리 배경의 불투명도(%) 기본값과 범위. 높을수록 뒤 원고가 덜 비친다. */
-export const DEFAULT_GLASS_OPACITY = 60;
+export const DEFAULT_GLASS_OPACITY = 65;
 export const GLASS_OPACITY_MIN = 20;
 export const GLASS_OPACITY_MAX = 95;
 
