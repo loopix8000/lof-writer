@@ -3,9 +3,9 @@ import { useEffect, useSyncExternalStore, type RefObject } from "react";
 /*
  * 리퀴드 글라스(굴절 + 선택적 색수차) 효과.
  *
- * 둥근 사각형의 가장자리(bezel 폭)에서 안쪽 픽셀을 끌어오는 변위 맵으로 굴절시킨 뒤 흐리는 SVG 필터를 backdrop-filter로 건다.
+ * 둥근 사각형의 가장자리(bezel 폭)에서 안쪽 픽셀을 끌어오는 변위 맵으로 굴절시키는 SVG 필터를 backdrop-filter로 건다.
  * 스크롤할 때마다 매 프레임 다시 계산되므로 필터 영역을 요소 크기로 한정한다.
- * 블러는 굴절 뒤에 SVG 안에서 건다. backdrop-filter의 blur()를 앞에 이어 걸면 변위 맵이 요소와 어긋나 굴절이 약해진다.
+ * 블러는 SVG 안에서 하지 않고 CSS의 blur()를 굴절 필터 뒤에 이어 건다. blur()를 앞에 두면 변위 맵이 요소와 어긋나 굴절이 약해진다.
  * PC(WebView2)와 Android(WebView) 모두 크로미움이라 backdrop-filter에 SVG 필터를 쓸 수 있으므로,
  * 배경을 복제하지 않고 스크롤되는 원고를 그대로 굴절시킨다.
  */
@@ -17,7 +17,7 @@ export interface LiquidGlassOptions {
   aberration: number;
   /** 가장자리에서 굴절이 일어나는 폭(px). */
   bezel: number;
-  /** 굴절 결과에 거는 가우시안 블러. */
+  /** 굴절 결과에 거는 블러(px). CSS의 blur()로 건다. */
   blur: number;
 }
 
@@ -144,7 +144,7 @@ function makeMap(w: number, h: number, radius: number, bezel: number, dpr: numbe
   return url;
 }
 
-function buildFilter(id: string, { scale, aberration, blur }: LiquidGlassOptions) {
+function buildFilter(id: string, { scale, aberration }: LiquidGlassOptions) {
   const filter = svgEl("filter", {
     id,
     filterUnits: "userSpaceOnUse",
@@ -167,14 +167,6 @@ function buildFilter(id: string, { scale, aberration, blur }: LiquidGlassOptions
     filter.appendChild(svgEl("feComposite", { in: "cR", in2: "cB", operator: "arithmetic", k1: 0, k2: 1, k3: 1, k4: 0, result: "refracted" }));
   } else {
     filter.appendChild(displace(scale, "refracted"));
-  }
-  if (blur > 0) {
-    filter.appendChild(svgEl("feGaussianBlur", { in: "refracted", stdDeviation: blur, result: "soft" }));
-    // 필터 영역 밖은 비어 있어 블러가 가장자리를 투명하게 만들므로, 흐리기 전 결과를 밑에 깔아 채운다.
-    const merge = svgEl("feMerge", {});
-    merge.appendChild(svgEl("feMergeNode", { in: "refracted" }));
-    merge.appendChild(svgEl("feMergeNode", { in: "soft" }));
-    filter.appendChild(merge);
   }
   getDefs().appendChild(filter);
   return { filter, image };
@@ -230,7 +222,8 @@ export function useLiquidGlass(
       glass = buildFilter(id, { scale, aberration, bezel, blur });
       mapKey = "";
       sync();
-      const value = `url(#${id})`;
+      // 블러는 CSS로 굴절 뒤에 이어 건다.
+      const value = blur > 0 ? `url(#${id}) blur(${blur}px)` : `url(#${id})`;
       target.style.setProperty("-webkit-backdrop-filter", value);
       target.style.setProperty("backdrop-filter", value);
       previous?.filter.remove();
