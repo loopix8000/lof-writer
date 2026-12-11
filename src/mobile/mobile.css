@@ -1735,6 +1735,9 @@
 .m-manuscript-sheet {
   padding: 14px 20px 100px;
   min-height: 100%;
+  /* 세로 flex인 스크롤 상자 안에서 화면 높이로 줄어들면 원고가 판 밖으로 넘쳐, 새 집필 편집기가 이 판을
+     스크롤 상자로 잘못 알고 찾기·북마크 위치를 엉뚱하게 잡는다. 원고 길이만큼 늘어나게 한다. */
+  flex-shrink: 0;
   max-width: 100%;
   box-sizing: border-box;
 }
