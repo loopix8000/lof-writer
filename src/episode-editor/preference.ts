@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-// 설정의 "새 집필 편집기(베타)" 스위치. 편집기를 부르는 화면을 고치지 않고 Writer가 직접 읽는다. 기본은 켜짐이다.
+// 설정의 "새 집필 편집기" 스위치. 편집기를 부르는 화면을 고치지 않고 Writer가 직접 읽는다. 기본은 켜짐이다.
 let enabled = true;
 const listeners = new Set<() => void>();
 
