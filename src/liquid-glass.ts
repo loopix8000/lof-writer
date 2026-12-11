@@ -189,7 +189,7 @@ export function useLiquidGlass(
     let glass: ReturnType<typeof buildFilter> | null = null;
     let mapKey = "";
     let frame: number | undefined;
-    let reviveTimer: number | undefined;
+    let reviveFrame: number | undefined;
 
     // 크기·모서리 반경·화면 배율이 바뀔 때만 변위 맵을 다시 만든다.
     const sync = () => {
@@ -238,16 +238,21 @@ export function useLiquidGlass(
 
     // Android WebView는 백그라운드로 가면 GPU 자원을 정리하면서 SVG 필터를 잃고, 돌아와도 스스로 다시 만들지 않는다.
     // SVG 필터가 깨지면 이어 건 blur()까지 함께 사라지므로, 화면이 숨을 때 굴절을 떼고 CSS 블러만 남겨 둔다.
-    // CSS 블러는 돌아온 첫 화면부터 그려지고, 굴절은 GPU가 준비될 시간을 두고 뒤에 다시 건다.
+    // 돌아오면 CSS 블러는 첫 화면부터 그려지고, 굴절은 화면이 다시 그려지기 시작한 두 번째 프레임에 새로 건다.
+    // 프레임 콜백이 돈다는 것은 GPU가 다시 화면을 그리고 있다는 뜻이다.
     const revive = () => {
-      window.clearTimeout(reviveTimer);
+      if (reviveFrame !== undefined) cancelAnimationFrame(reviveFrame);
+      reviveFrame = undefined;
       if (document.visibilityState !== "visible") {
         if (blurOnly) apply(blurOnly);
         return;
       }
-      // 블러가 없는 유리는 남겨 둘 것이 없으므로 바로 한 번 걸고, 잠시 뒤 한 번 더 건다.
-      if (!blurOnly) mount();
-      reviveTimer = window.setTimeout(mount, 400);
+      reviveFrame = requestAnimationFrame(() => {
+        reviveFrame = requestAnimationFrame(() => {
+          reviveFrame = undefined;
+          mount();
+        });
+      });
     };
 
     const resize = new ResizeObserver(schedule);
@@ -261,7 +266,7 @@ export function useLiquidGlass(
       document.removeEventListener("visibilitychange", revive);
       window.removeEventListener("pageshow", revive);
       if (frame !== undefined) cancelAnimationFrame(frame);
-      window.clearTimeout(reviveTimer);
+      if (reviveFrame !== undefined) cancelAnimationFrame(reviveFrame);
       target.style.removeProperty("-webkit-backdrop-filter");
       target.style.removeProperty("backdrop-filter");
       target.removeAttribute("data-liquid-glass");
