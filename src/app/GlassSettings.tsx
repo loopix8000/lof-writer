@@ -41,7 +41,7 @@ export default function GlassSettings({ prefs, savePrefs, report }: {
     <>
       <SettingsToggle
         label="리퀴드 글라스"
-        description="집필 화면의 도구 막대와 더보기 메뉴 뒤로 원고가 유리처럼 굴절되어 비칩니다."
+        description="집필 화면의 도구 막대, 더보기 메뉴, 찾기 창 뒤로 원고가 유리처럼 굴절되어 비칩니다."
         checked={enabled}
         onChange={(checked) => savePrefs({ liquidGlass: checked }).catch(report)}
       />

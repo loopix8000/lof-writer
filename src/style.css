@@ -1812,6 +1812,50 @@ body.sidebar-resizing * {
   width: min(460px, calc(100% - 24px));
   margin: 0;
 }
+/* 리퀴드 글라스가 켜지면 찾기 창도 도구 막대와 같은 유리로 맞춘다. 입력란이 있어 도구 막대보다 20% 더 불투명하게 두고,
+   입력란은 유리 위에 한 겹 더 얹은 것처럼 옅게 깐다. */
+.editor-find[data-liquid-glass] {
+  border-color: rgba(128, 128, 128, 0.16);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) min(100%, calc(var(--glass-opacity, 65%) + 20%)), transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 8px 24px rgba(0, 0, 0, 0.12),
+    0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.app.dark .editor-find[data-liquid-glass] {
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 10px 28px rgba(0, 0, 0, 0.42),
+    0 2px 8px rgba(0, 0, 0, 0.26);
+}
+/* 입력란은 테두리 없이 글자색을 옅게 깐 면으로 두고, 가는 안쪽 선으로만 윤곽을 잡는다.
+   포커스는 바깥으로 번지는 링 대신 그 선을 강조색으로 바꿔 표시한다. 모서리는 창의 모서리와 중심이 맞는 값이다. */
+.editor-find[data-liquid-glass] .editor-find-search-field,
+.editor-find[data-liquid-glass] .editor-find-replacement {
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.editor-find[data-liquid-glass] .editor-find-search-field:focus-within,
+.editor-find[data-liquid-glass] .editor-find-replacement:focus-visible {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 85%, transparent);
+}
+.editor-find[data-liquid-glass] .editor-find-search-field:focus-within > svg { color: var(--accent); }
+.editor-find[data-liquid-glass] input::placeholder { color: color-mix(in srgb, var(--text) 42%, transparent); }
+/* 버튼의 켜진 상태도 같은 강조색 면으로 맞춘다. */
+.editor-find[data-liquid-glass] button { border-radius: 9px; transition: background-color 0.15s ease, color 0.15s ease; }
+.editor-find[data-liquid-glass] button.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.editor-find[data-liquid-glass] button:not(:disabled):active { background: color-mix(in srgb, var(--text) 9%, transparent); }
+@media (hover: hover) and (pointer: fine) {
+  .editor-find[data-liquid-glass] button:not(:disabled):not(.active):hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+}
+.editor-find[data-liquid-glass] .editor-find-options input[type="checkbox"] { accent-color: var(--accent); }
 .editor-find input { font-size: 13px; text-overflow: ellipsis; }
 .editor-find button { display: grid; place-items: center; width: 32px; height: 40px; padding: 0; border: 0; border-radius: 8px; color: var(--muted); background: transparent; }
 @media (hover: hover) and (pointer: fine) {
@@ -1829,6 +1873,10 @@ body.sidebar-resizing * {
 .app:not(.mobile-app) .editor-find-replacement { height: 28px; padding: 0 7px; }
 .app:not(.mobile-app) .editor-find input { font-size: 12px; }
 .app:not(.mobile-app) .editor-find button { width: 24px; height: 28px; border-radius: 4px; }
+.app:not(.mobile-app) .editor-find[data-liquid-glass] { border-radius: 12px; }
+.app:not(.mobile-app) .editor-find[data-liquid-glass] .editor-find-search-field,
+.app:not(.mobile-app) .editor-find[data-liquid-glass] .editor-find-replacement { border-radius: 6px; padding: 0 8px; }
+.app:not(.mobile-app) .editor-find[data-liquid-glass] button { border-radius: 6px; }
 .app:not(.mobile-app) .editor-find svg { width: 16px; height: 16px; }
 .editor-find-hit { background: var(--find-match); color: var(--find-text); }
 .editor-find-hit.current { background: var(--find-current); outline: 1px solid var(--find-text); }

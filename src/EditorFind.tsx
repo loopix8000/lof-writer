@@ -6,12 +6,15 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { closeHistory } from "@tiptap/pm/history";
 import { ArrowDown, ArrowUp, Replace, ReplaceAll, Search, TextSelect, X } from "lucide-react";
 import type { SourceEditorHandle } from "./SourceEditor";
+import { WRITER_GLASS, useLiquidGlass } from "./liquid-glass";
 
 export type FindRange = { from: number; to: number };
 type FindMarks = { hits: FindRange[]; active: number };
 const findKey = new PluginKey<DecorationSet>("lofFind");
 // 찾기를 닫아 두었을 때는 입력마다 강조를 다시 보내지 않도록 같은 빈 목록을 쓴다.
 const NO_HITS: FindRange[] = [];
+// 찾기 창의 유리. 입력란의 글이 뒤 원고와 섞여 보이지 않게 도구 막대보다 더 흐린다.
+const FIND_GLASS = { ...WRITER_GLASS, blur: 6 };
 
 // 정규식 문자는 그대로 찾고, 대소문자 비교로 글자 길이가 바뀌어도 원래 위치를 쓴다.
 export function findText(text: string, query: string, caseSensitive: boolean, offset = 0): FindRange[] {
@@ -195,6 +198,8 @@ export default function EditorFind({ editor, sourceRef, body, enabled, editable 
       window.removeEventListener("lof:editor-find", openRequested);
     };
   });
+  // 창이 열릴 때 유리 효과를 건다. 바꾸기·옵션 줄을 펼쳐 크기가 달라지면 훅이 굴절을 다시 맞춘다.
+  useLiquidGlass(bar, open && enabled, FIND_GLASS);
   if (!open || !enabled) return null;
   const dom = sourceRef?.current?.view?.dom ?? (editor && !editor.isDestroyed ? editor.view.dom : null);
   const floatingHost = dom?.closest<HTMLElement>(".group-body, .m-editor-screen, .m-memo-editor-screen");
