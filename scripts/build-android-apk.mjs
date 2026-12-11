@@ -93,6 +93,10 @@ const buildEnv = {
   TAURI_CONFIG: JSON.stringify(androidConfig),
   WRY_ANDROID_PACKAGE: "local.lof.writer",
   WRY_ANDROID_LIBRARY: "lof_writer_lib",
+  // 생성되는 WebView 클래스에 입력 연결을 감싸는 코드를 넣어, 조합 중인 글의 밑줄을 없앤다.
+  WRY_RUSTWEBVIEW_CLASS_EXTENSION:
+    "override fun onCreateInputConnection(outAttrs: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection? =\n" +
+    "        PlainCompositionInputConnection.wrap(super.onCreateInputConnection(outAttrs))",
   [`CARGO_TARGET_${targetInfo.envUpper}_LINKER`]: clangCmd,
   [`CC_${targetInfo.envLower}`]: clangCmd,
   [`CXX_${targetInfo.envLower}`]: clangxxCmd,
