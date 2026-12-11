@@ -46,6 +46,27 @@ export function insertPlainText(view: EditorView, text: string, manual: boolean,
   return true;
 }
 
+// 입력한 글 때문에 문단이 '- ' · '+ ' · '* ' · '1. '로 시작해 목록으로 읽히게 되면, 기호 앞에 숨은 이스케이프(\)를 넣어
+// 글자로 남긴다(예: '- 끝 -'). 회차 원고에서는 목록을 서식 버튼으로만 만든다.
+function keepListMarkerAsText(view: EditorView, at: NonNullable<ReturnType<typeof around>>, from: number, to: number, text: string) {
+  if (at.inComment || at.parsed.kind !== "p" || at.parsed.prefix !== 0) return false;
+  const { line } = at, offset = from - line.from;
+  const next = line.text.slice(0, offset) + text + line.text.slice(to - line.from);
+  const marker = /^(?:[-+*]|\d{1,9}(\.)) /.exec(next);
+  if (!marker) return false;
+  // 글머리 기호는 기호 앞, 번호 목록은 점 앞에 이스케이프를 넣는다.
+  const escapeAt = marker[1] ? marker[0].length - 2 : 0, end = offset + text.length;
+  // escapeAt은 입력 뒤 줄에서의 위치다. 입력한 글의 앞·안·뒤 중 어디인지에 따라 넣을 자리가 다르다.
+  const changes = escapeAt < offset
+    ? [{ from: line.from + escapeAt, insert: "\\" }, { from, to, insert: text }]
+    : escapeAt <= end
+      ? [{ from, to, insert: text.slice(0, escapeAt - offset) + "\\" + text.slice(escapeAt - offset) }]
+      : [{ from, to, insert: text }, { from: to + escapeAt - end, insert: "\\" }];
+  const caret = from + text.length + (escapeAt <= end ? 1 : 0);
+  view.dispatch({ changes, selection: { anchor: caret }, scrollIntoView: true, userEvent: "input.type" });
+  return true;
+}
+
 function handleInput(view: EditorView, from: number, to: number, text: string, context: TypingContext) {
   if (view.composing || view.state.readOnly) return false;
   // 키보드 클립보드의 여러 줄 입력도 붙여 넣기와 같은 문단으로 넣는다.
@@ -65,6 +86,7 @@ function handleInput(view: EditorView, from: number, to: number, text: string, c
   const at = around(view, from, to, context);
   if (!at) return false;
   const { before, after, options } = at;
+  if (keepListMarkerAsText(view, at, from, to, text)) return true;
   // 줄 첫머리에서 -----, ——-, ***를 입력하면 구분선으로 바꾸고 다음 줄로 옮긴다.
   if (options.autoDividerReplacement !== false && !at.inComment && from === to && after === "" &&
       at.parsed.kind === "p" && /^(?:----|——)-$|^\*{3}$/.test(before + text)) {

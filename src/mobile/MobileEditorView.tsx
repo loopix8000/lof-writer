@@ -1207,6 +1207,7 @@ export default function MobileEditorView({
       </EditorScroll>
 
       <MobileEditorToolbar
+        taskList={active.kind !== "episode"}
         canUndo={undoState.canUndo}
         canRedo={undoState.canRedo}
         disabled={isProtected}

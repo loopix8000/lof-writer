@@ -50,6 +50,7 @@ function editorAction(action: string) {
 
 export default function MobileEditorToolbar({
   disabled = false,
+  taskList = true,
   saveDisabled = false,
   canUndo = false,
   canRedo = false,
@@ -62,6 +63,8 @@ export default function MobileEditorToolbar({
   onAddMemo,
 }: {
   disabled?: boolean;
+  /** 체크리스트 버튼을 보일지. 회차 원고는 체크리스트를 쓰지 않는다. */
+  taskList?: boolean;
   saveDisabled?: boolean;
   canUndo?: boolean;
   canRedo?: boolean;
@@ -75,9 +78,9 @@ export default function MobileEditorToolbar({
 }) {
   const pillRef = useRef<HTMLDivElement>(null);
   useLiquidGlass(pillRef);
-  // 새 집필 편집기는 체크리스트를 지원하지 않는다. 메모·플롯(서식 편집기)에서는 그대로 보인다.
+  // 회차 원고와 새 집필 편집기는 체크리스트를 쓰지 않는다. 메모·플롯(서식 편집기)에서는 그대로 보인다.
   const episodeEditor = useEpisodeEditorShown();
-  const tools = episodeEditor ? formatTools.filter(({ action }) => action !== "taskList") : formatTools;
+  const tools = episodeEditor || !taskList ? formatTools.filter(({ action }) => action !== "taskList") : formatTools;
   const quickActions = [
     ...(onHistory ? [{ key: "history", label: "이력", icon: History, onClick: onHistory, lockable: false }] : []),
     ...(onSave ? [{ key: "save", label: "저장", icon: Save, onClick: onSave, lockable: true }] : []),

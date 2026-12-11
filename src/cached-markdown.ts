@@ -6,11 +6,30 @@ import { decodeHTMLStrict } from "entities";
 import { changedBlocks } from "./doc-index";
 import { escapeBlockMarkers, escapeEmptyListMarkers, strikeTag } from "../core/text.mjs";
 
+// 회차 원고용 파서. 목록 항목 첫머리의 '[ ]' · '[x]'를 체크박스가 아닌 글자로 읽는다.
+const plainTaskParsers = new WeakSet<object>();
+// '- [ ] 글'이 체크리스트로 읽히지 않도록 항목 첫머리의 '['를 이스케이프한다. 코드 블록 안은 그대로 둔다.
+function escapeTaskMarkers(markdown: string) {
+  if (!markdown.includes("[")) return markdown;
+  let fence = "";
+  return markdown.split("\n").map((line) => {
+    const open = /^[ \t]*(`{3,}|~{3,})/.exec(line);
+    if (open) {
+      if (!fence) fence = open[1][0];
+      else if (open[1][0] === fence) fence = "";
+      return line;
+    }
+    if (fence) return line;
+    return line.replace(/^([ \t]*(?:>[ \t]?)*(?:[-+*]|\d{1,9}[.)])[ \t]+)\[([ xX])\](?=[ \t]|$)/, "$1\\[$2]");
+  }).join("\n");
+}
+
 const originalParse = MarkdownManager.prototype.parse;
 // 주석을 가렸다가 글자로 되돌려 HTML 처리나 Markdown 구분선·목록으로 바뀌지 않게 한다.
 // 숫자나 기호만 있는 줄은 빈 목록 항목이 아니라 글자로 읽는다(주석을 가린 뒤에 처리해 주석 원문은 그대로 둔다).
 MarkdownManager.prototype.parse = function (markdown: string): JSONContent {
   if (typeof markdown !== "string") return originalParse.call(this, markdown);
+  if (plainTaskParsers.has(this.instance)) markdown = escapeTaskMarkers(markdown);
   if (!markdown.includes("<!--") && !markdown.includes("-->")) {
     return originalParse.call(this, escapeEmptyListMarkers(markdown));
   }
@@ -60,7 +79,8 @@ const CHUNK = 64;
 
 // ProseMirror는 바뀌지 않은 노드를 재사용한다. 그 노드의 JSON과 블록 변환 결과도 함께 재사용한다.
 // 저장 시점을 미루지 않고 입력 직후의 본문을 계속 전달하므로 저장·문서 전환 경로는 그대로 쓴다.
-export function createCachedMarkdown() {
+// tasks가 거짓이면(회차 원고) 체크리스트를 읽지 않는다.
+export function createCachedMarkdown({ tasks = true }: { tasks?: boolean } = {}) {
   const jsonCache = new WeakMap<PMNode, JSONContent>();
   const paragraphCache = new WeakMap<JSONContent, { previousEmpty: boolean; markdown: string }>();
   const blockCache = new WeakMap<PMNode, Block[]>();
@@ -167,6 +187,8 @@ export function createCachedMarkdown() {
 
   // 편집기마다 파서를 따로 만들어 탭을 열 때 확장이 전역 파서에 누적되지 않게 한다.
   // 물결표를 취소선으로 읽지 않고 <s>…</s>만 취소선으로 읽는다(core/text.mjs의 strikeTag).
-  const extension = Markdown.configure({ marked: new Marked(strikeTag) as unknown as typeof marked });
+  const parser = new Marked(strikeTag);
+  if (!tasks) plainTaskParsers.add(parser);
+  const extension = Markdown.configure({ marked: parser as unknown as typeof marked });
   return { document, extension, serialize };
 }

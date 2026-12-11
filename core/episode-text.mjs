@@ -303,7 +303,7 @@ function classifyEdit(line, open) {
   if (/^(?:-{3,}|\*{3,})$/.test(line)) return { kind: "hr", prefix: 0 };
   if (line.startsWith("![") && parseImageLine(line)) return { kind: "image", prefix: 0 };
   if ((m = /^> ?/.exec(line))) return { kind: "quote", prefix: m[0].length };
-  if ((m = /^[-+*] \[([ xX])\] /.exec(line))) return { kind: "task", prefix: m[0].length, checked: m[1] !== " " };
+  // 회차 원고는 체크리스트를 쓰지 않으므로 '- [ ] 글'은 '[ ] 글'이 든 글머리 항목이다.
   if (/^[-+*] /.test(line)) return { kind: "bullet", prefix: 2 };
   if ((m = /^(\d{1,9})\. /.exec(line))) return { kind: "ordered", prefix: m[0].length, number: Number(m[1]) };
   return { kind: "p", prefix: 0 };
@@ -329,8 +329,7 @@ function classifyMarkdown(line) {
   if (/^>/.test(line)) return { kind: "quote" };
   // 내용이 없는 목록 표식은 서식 편집기도 글자로 읽는다.
   if (/^(?:\d{1,9}[.)]|[-+*])[ \t]*$/.test(line)) return { kind: "p", content: line.replace(/[ \t]+$/, "") };
-  // 집필 편집기는 체크리스트를 다루지 않으므로 체크리스트가 든 회차는 서식 편집기로 연다.
-  if (/^[-+*][ \t]+\[[ xX]\](?:[ \t]|$)/.test(line)) return { reason: "체크리스트" };
+  // 체크리스트('- [ ] 글')는 서식 편집기도 회차에서는 체크박스로 읽지 않으므로(cached-markdown.ts) '[ ] 글'이 든 글머리 항목으로 읽는다.
   if ((m = /^([-+*])[ \t]+(.*)$/.exec(line))) return listItem({ kind: "bullet", marker: m[1], content: m[2] });
   if (/^\d{1,9}\)[ \t]/.test(line)) return { reason: "괄호 번호 목록" };
   if ((m = /^(\d{1,9})\.[ \t]+(.*)$/.exec(line))) return listItem({ kind: "ordered", number: Number(m[1]), content: m[2] });

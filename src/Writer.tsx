@@ -55,6 +55,7 @@ import { redoDepth, undoDepth } from "@tiptap/pm/history";
 import type { EditorProps, EditorView } from "@tiptap/pm/view";
 import { createCachedMarkdown } from "./cached-markdown";
 import { TagStrike } from "./strike-extension";
+import { ButtonOnlyBulletList, ButtonOnlyOrderedList } from "./list-extension";
 import EditorFind, { FindHighlights } from "./EditorFind";
 import { searchLine, searchPattern } from "./search-pattern";
 import { readEditorSelection, saveEditorSelection, type EditorSession } from "./workspace-state";
@@ -549,7 +550,8 @@ function RichWriter({
   }
   // 초기 내용은 편집기를 새로 만들 때만 준비한다. 로컬 입력과 외부 수정은 각각 아래 갱신 경로를 쓴다.
   const initialContent = useMemo(() => splitSoftBreaks(body, !manualLineBreak), [id, tables, links, hasImages]);
-  const markdown = useMemo(createCachedMarkdown, [id, tables, links, hasImages]);
+  // 회차 원고(표를 쓰지 않는 문서)는 체크리스트를 읽지 않는다.
+  const markdown = useMemo(() => createCachedMarkdown({ tasks: tables }), [id, tables, links, hasImages]);
   const onOpenLinkRef = useRef(onOpenLink),
     onOpenNotesRef = useRef(onOpenNotes),
     onQuickNoteRef = useRef(onQuickNote),
@@ -593,13 +595,16 @@ function RichWriter({
           underline: false,
           // 취소선은 물결표 대신 <s> 태그로 저장하는 확장으로 바꿔 쓴다.
           strike: false,
+          // 회차 원고(표를 쓰지 않는 문서)에서는 입력한 '- ' · '1. '이 목록으로 바뀌지 않는 목록으로 바꿔 쓴다.
+          ...(tables ? {} : { bulletList: false, orderedList: false }),
         }),
+        ...(tables ? [] : [ButtonOnlyBulletList, ButtonOnlyOrderedList]),
         TagStrike,
         markdown.document,
         markdown.extension,
         FindHighlights,
         SelectionGuard,
-        MarkdownTasks,
+        MarkdownTasks.configure({ convertTyping: tables }),
         ...(tables ? [MarkdownTables] : []),
         ...(hasImages
           ? [MarkdownImage.configure({ resolve: (src) => imagesRef.current?.resolve(src) ?? Promise.resolve(null) })]
@@ -995,7 +1000,7 @@ function RichWriter({
       else if (cmd === "quote") editor.chain().focus().toggleBlockquote().run();
       else if (cmd === "bulletList") editor.chain().focus().toggleBulletList().run();
       else if (cmd === "orderedList") editor.chain().focus().toggleOrderedList().run();
-      else if (cmd === "taskList") editor.chain().focus().toggleTaskList().run();
+      else if (cmd === "taskList" && tables) editor.chain().focus().toggleTaskList().run();
       else if (cmd === "table" && tables) editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
       else if (cmd === "image") void pickImage();
       else if (cmd === "comment") toggleJsdocComment(editor.view);
@@ -1461,12 +1466,15 @@ function RichWriter({
       active: editor.isActive("orderedList"),
       action: () => editor.chain().focus().toggleOrderedList().run(),
     },
-    {
-      label: "체크리스트 (Ctrl+Shift+9)",
-      icon: ListTodo,
-      active: editor.isActive("taskList"),
-      action: () => editor.chain().focus().toggleTaskList().run(),
-    },
+    // 회차 원고는 체크리스트를 쓰지 않는다.
+    ...(tables
+      ? [{
+          label: "체크리스트 (Ctrl+Shift+9)",
+          icon: ListTodo,
+          active: editor.isActive("taskList"),
+          action: () => editor.chain().focus().toggleTaskList().run(),
+        }]
+      : []),
     {
       label: "장면 구분",
       icon: Minus,

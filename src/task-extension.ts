@@ -90,15 +90,21 @@ function convertTaskMarker(tr: Transaction): Transaction | null {
   return tr.setSelection(TextSelection.create(tr.doc, start + (leading[0]?.nodeSize ?? 0) + 3));
 }
 
-export const MarkdownTasks = Extension.create({
+// 회차 원고용 체크 목록. 원고에서 읽지 않으므로 단축키(Ctrl+Shift+9)로도 만들지 않는다.
+const ShortcutlessTaskList = TaskList.extend({ addKeyboardShortcuts() { return {}; } });
+
+export const MarkdownTasks = Extension.create<{ convertTyping: boolean }>({
   name: "markdownTasks",
   priority: 110,
-  addExtensions() { return [TaskList, ManuscriptTaskItem]; },
+  // convertTyping이 거짓이면(회차 원고) 입력한 '- '를 목록으로, '[ ]'를 체크리스트로 바꾸지 않고 단축키도 끈다.
+  addOptions() { return { convertTyping: true }; },
+  addExtensions() { return [this.options.convertTyping ? TaskList : ShortcutlessTaskList, ManuscriptTaskItem]; },
   addGlobalAttributes() {
     // '- '가 먼저 글머리 목록으로 바뀐 경우에도 사용자가 입력한 목록 기호를 구별한다.
     return [{ types: ["bulletList"], attributes: { taskMarker: { default: "-", rendered: false } } }];
   },
   addInputRules() {
+    if (!this.options.convertTyping) return [];
     return [wrappingInputRule({
       find: text => {
         if (isInsideJsdocComment(this.editor.state)) return null;
@@ -111,6 +117,7 @@ export const MarkdownTasks = Extension.create({
     })];
   },
   addProseMirrorPlugins() {
+    if (!this.options.convertTyping) return [];
     const editor = this.editor;
     let inputTimer: ReturnType<typeof setTimeout> | undefined;
     const afterNativeInput = (view: EditorView, event: Event) => {
