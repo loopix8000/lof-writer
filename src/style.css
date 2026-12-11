@@ -1831,7 +1831,7 @@ body.sidebar-resizing * {
     0 2px 8px rgba(0, 0, 0, 0.26);
 }
 /* 입력란은 테두리 없이 글자색을 옅게 깐 면으로 두고, 가는 안쪽 선으로만 윤곽을 잡는다.
-   포커스는 바깥으로 번지는 링 대신 그 선을 강조색으로 바꿔 표시한다. 모서리는 창의 모서리와 중심이 맞는 값이다. */
+   포커스는 바깥으로 번지는 링 대신 그 선에 강조색을 옅게 섞어 표시한다. 모서리는 창의 모서리와 중심이 맞는 값이다. */
 .editor-find[data-liquid-glass] .editor-find-search-field,
 .editor-find[data-liquid-glass] .editor-find-replacement {
   padding: 0 11px;
@@ -1843,10 +1843,10 @@ body.sidebar-resizing * {
 }
 .editor-find[data-liquid-glass] .editor-find-search-field:focus-within,
 .editor-find[data-liquid-glass] .editor-find-replacement:focus-visible {
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 85%, transparent);
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
 }
-.editor-find[data-liquid-glass] .editor-find-search-field:focus-within > svg { color: var(--accent); }
+.editor-find[data-liquid-glass] .editor-find-search-field:focus-within > svg { color: color-mix(in srgb, var(--accent) 70%, var(--muted)); }
 .editor-find[data-liquid-glass] input::placeholder { color: color-mix(in srgb, var(--text) 42%, transparent); }
 /* 버튼의 켜진 상태도 같은 강조색 면으로 맞춘다. */
 .editor-find[data-liquid-glass] button { border-radius: 9px; transition: background-color 0.15s ease, color 0.15s ease; }
