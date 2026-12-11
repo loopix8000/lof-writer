@@ -1,6 +1,7 @@
 import { EditorState, StateEffect, StateField, type Extension, type Range, type Text } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { commentOpenAfter, editPrefixLength, parseEditLine } from "../../core/episode-text.mjs";
+import { ImageWidget } from "./images";
 
 const COMMENT_OPEN = "<!--";
 
@@ -71,6 +72,12 @@ function build(view: EditorView) {
         else if (parsed.kind === "hr") {
           className = "ep-hr";
           if (line.length) hide(0, line.length);
+        } else if (parsed.kind === "image" && parsed.image) {
+          // 이미지 줄의 글은 숨기고 그 자리에 그림을 그린다.
+          className = "ep-image";
+          const item = Decoration.replace({ widget: new ImageWidget(parsed.image) }).range(line.from, line.to);
+          decorations.push(item);
+          atomic.push(item);
         } else if (parsed.kind === "quote")
           className = `ep-quote${QUOTE.test(before) ? "" : " ep-first"}${QUOTE.test(after) ? "" : " ep-last"}`;
         else if (parsed.kind === "bullet") className = "ep-list ep-bullet";

@@ -18,3 +18,25 @@ const subscribe = (listener: () => void) => {
 export function useEpisodeEditorEnabled() {
   return useSyncExternalStore(subscribe, () => enabled);
 }
+
+// 지금 화면에 보이는 새 집필 편집기 수. 모바일 툴바가 새 편집기에서 쓰지 않는 버튼(체크리스트)을 숨기는 데 쓴다.
+let shown = 0;
+const shownListeners = new Set<() => void>();
+
+export function markEpisodeEditorShown() {
+  shown++;
+  shownListeners.forEach((listener) => listener());
+  return () => {
+    shown--;
+    shownListeners.forEach((listener) => listener());
+  };
+}
+
+const subscribeShown = (listener: () => void) => {
+  shownListeners.add(listener);
+  return () => { shownListeners.delete(listener); };
+};
+
+export function useEpisodeEditorShown() {
+  return useSyncExternalStore(subscribeShown, () => shown > 0);
+}

@@ -5,7 +5,7 @@ import { enclosingSourceComment } from "../comment-commands";
 import { commentOpenBefore, hasComment } from "./decorations";
 
 export type MarkType = "strong" | "em" | "del";
-export type BlockType = "heading" | "quote" | "bullet" | "ordered" | "task";
+export type BlockType = "heading" | "quote" | "bullet" | "ordered";
 const MARKERS: Record<MarkType, string> = { strong: "**", em: "*", del: "~~" };
 
 export const parseLine = (state: EditorState, line: Line) =>
@@ -50,7 +50,7 @@ export function toggleMark(view: EditorView, type: MarkType) {
   const segments: { line: Line; from: number; to: number; spans: { from: number; to: number }[]; covered?: { from: number; to: number } }[] = [];
   for (const line of selectedLines(state)) {
     const parsed = parseLine(state, line);
-    if (parsed.kind === "hr") continue;
+    if (parsed.kind === "hr" || parsed.kind === "image") continue;
     let from = Math.max(selection.from - line.from, parsed.prefix), to = Math.min(selection.to - line.from, line.length);
     while (from < to && /\s/.test(line.text[from])) from++;
     while (to > from && /\s/.test(line.text[to - 1])) to--;
@@ -82,14 +82,14 @@ export function toggleMark(view: EditorView, type: MarkType) {
   return true;
 }
 
-const BLOCK_PREFIX: Record<Exclude<BlockType, "ordered">, string> = { heading: "## ", quote: "> ", bullet: "- ", task: "- [ ] " };
+const BLOCK_PREFIX: Record<Exclude<BlockType, "ordered">, string> = { heading: "## ", quote: "> ", bullet: "- " };
 
-// 선택한 줄의 종류(소제목·인용·목록·체크리스트)를 바꾼다. 모두 그 종류이면 일반 문단으로 되돌린다.
+// 선택한 줄의 종류(소제목·인용·목록)를 바꾼다. 모두 그 종류이면 일반 문단으로 되돌린다.
 export function toggleBlock(view: EditorView, type: BlockType) {
   const { state } = view;
   if (state.readOnly) return false;
   const lines = selectedLines(state).map((line) => ({ line, parsed: parseLine(state, line) }));
-  const targets = lines.filter(({ parsed }) => parsed.kind !== "hr" && (lines.length === 1 || parsed.kind !== "empty"));
+  const targets = lines.filter(({ parsed }) => parsed.kind !== "hr" && parsed.kind !== "image" && (lines.length === 1 || parsed.kind !== "empty"));
   if (!targets.length) return false;
   const remove = targets.every(({ parsed }) => parsed.kind === type && (type !== "heading" || parsed.level === 2));
   let number = 0;
@@ -153,7 +153,7 @@ export function isCommented(view: EditorView) {
 
 export type ActiveFormats = {
   strong: boolean; em: boolean; del: boolean;
-  heading: boolean; quote: boolean; bullet: boolean; ordered: boolean; task: boolean; comment: boolean;
+  heading: boolean; quote: boolean; bullet: boolean; ordered: boolean; comment: boolean;
 };
 
 // 서식 막대의 켜짐 표시.
@@ -165,6 +165,6 @@ export function activeFormats(view: EditorView): ActiveFormats {
   return {
     strong: inside("strong"), em: inside("em"), del: inside("del"),
     heading: parsed.kind === "heading", quote: parsed.kind === "quote", bullet: parsed.kind === "bullet",
-    ordered: parsed.kind === "ordered", task: parsed.kind === "task", comment: isCommented(view),
+    ordered: parsed.kind === "ordered", comment: isCommented(view),
   };
 }

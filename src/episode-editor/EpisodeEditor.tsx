@@ -4,8 +4,8 @@ import { Annotation, Compartment, EditorState, Prec, Transaction } from "@codemi
 import { EditorView, keymap, placeholder, type ViewUpdate } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import {
-  ArrowRightLeft, Bold, Bookmark as BookmarkIcon, ClipboardPaste, Code2, Copy, Heading2, Italic, List, ListOrdered, ListTodo,
-  MessageSquareCode, Minus, NotebookPen, Quote, Redo2, Scissors, SquareDashed, Strikethrough, Undo2,
+  ArrowRightLeft, Bold, Bookmark as BookmarkIcon, ClipboardPaste, Code2, Copy, Heading2, ImagePlus, Italic, List, ListOrdered,
+  MessageSquareCode, Minus, NotebookPen, Quote, Redo2, Scissors, SquareDashed, Strikethrough, Trash2, Undo2,
 } from "lucide-react";
 import { createEpisodeEncoder, editLineText, parseEditLine, toEditText } from "../../core/episode-text.mjs";
 import { normalizeEditorStyle } from "../../core/typesetting.mjs";
@@ -13,6 +13,7 @@ import ContextMenu, { type MenuItem } from "../ContextMenu";
 import EditorFind from "../EditorFind";
 import FormatBar from "../FormatBar";
 import LineBreakControl from "../LineBreakControl";
+import { IMAGE_SIZES, ImageToolButton } from "../Writer";
 import { toggleSourceJsdocComment } from "../comment-commands";
 import { textCounts, type ManuscriptCounts } from "../manuscript-counts";
 import type { NoteMark } from "../note-links";
@@ -29,7 +30,11 @@ import {
 } from "./commands";
 import { episodeDecorations, hasComment } from "./decorations";
 import { findHandle, findHighlights, revealMatch } from "./find";
+import {
+  deleteImage, imageFiles, images, insertImage, saveImageFiles, selectedImage, setImageWidth, type EditorImage, type ImageSource,
+} from "./images";
 import { noteMarks, setNotes } from "./notes";
+import { markEpisodeEditorShown } from "./preference";
 import { deleteBackward, deleteForward, insertParagraph, insertPlainText, typingAssist, type TypingContext } from "./typing";
 
 const externalChange = Annotation.define<boolean>();
@@ -65,31 +70,15 @@ export type EpisodeEditorProps = {
   notes?: NoteMark[];
   onOpenNotes?: (notes: NoteMark[], at: { x: number; y: number }) => void;
   contextMenu?: boolean;
+  images?: ImageSource;
   onCursorLine?: (line: number) => void;
   onUndoStateChange?: (state: UndoState) => void;
   session?: EditorSession;
 };
 
 const NO_FORMATS: ActiveFormats = {
-  strong: false, em: false, del: false, heading: false, quote: false, bullet: false, ordered: false, task: false, comment: false,
+  strong: false, em: false, del: false, heading: false, quote: false, bullet: false, ordered: false, comment: false,
 };
-
-// 체크리스트의 체크 상자(줄 왼쪽 여백)를 누르면 체크를 바꾼다.
-function toggleTask(event: MouseEvent, view: EditorView) {
-  const element = (event.target as HTMLElement).closest?.(".cm-line.ep-task");
-  if (!(element instanceof HTMLElement) || view.state.readOnly) return false;
-  const rect = element.getBoundingClientRect();
-  if (event.clientX < rect.left || event.clientX > rect.left + 25) return false;
-  const line = view.state.doc.lineAt(view.posAtDOM(element, 0));
-  const match = /^[-+*] \[([ xX])\] /.exec(line.text);
-  if (!match) return false;
-  event.preventDefault();
-  view.dispatch({
-    changes: { from: line.from + 3, to: line.from + 4, insert: match[1] === " " ? "x" : " " },
-    userEvent: "input",
-  });
-  return true;
-}
 
 // 한 줄 안의 일반 입력만 바로 센다. 줄 종류나 줄 수가 바뀌면 전체 계산 결과를 기다린다.
 function countDelta(update: ViewUpdate, rules?: WritingRules): ManuscriptCounts | null {
@@ -102,7 +91,7 @@ function countDelta(update: ViewUpdate, rules?: WritingRules): ManuscriptCounts 
   const oldLine = update.startState.doc.lineAt(fromA), newLine = update.state.doc.lineAt(fromB);
   if (toA > oldLine.to || toB > newLine.to) return null;
   const oldKind = parseEditLine(oldLine.text).kind, newKind = parseEditLine(newLine.text).kind;
-  if (oldKind !== newKind || oldKind === "hr" || oldKind === "empty") return null;
+  if (oldKind !== newKind || oldKind === "hr" || oldKind === "image" || oldKind === "empty") return null;
   const oldText = editLineText(oldLine.text), newText = editLineText(newLine.text);
   const many = update.startState.doc.lines > 1;
   if (many && (!oldText.trim() || !newText.trim())) return null;
@@ -135,6 +124,9 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
   const contextSync = useRef<(() => void) | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [active, setActive] = useState<ActiveFormats>(NO_FORMATS);
+  // 고른 이미지의 위치(편집기 영역 기준)와 너비. 이미지를 고르지 않았으면 null.
+  const [imageTool, setImageTool] = useState<{ top: number; left: number; width: number | null } | null>(null);
+  const imageToolKey = useRef("");
   const activeKey = useRef("");
   const handle = useRef(findHandle(() => viewRef.current, () => latest.current.manualLineBreak === true));
   const typing = useRef<TypingContext>({
@@ -168,6 +160,28 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     if (key === activeKey.current) return;
     activeKey.current = key;
     setActive(next);
+  };
+  // 고른 이미지 위에 크기·삭제 도구를 띄울 자리를 잰다.
+  const reportImageTool = (view: EditorView) => {
+    const selected = flags.current.editable ? selectedImage(view.state) : null;
+    if (!selected) {
+      if (imageToolKey.current) { imageToolKey.current = ""; setImageTool(null); }
+      return;
+    }
+    view.requestMeasure({
+      read: () => {
+        const area = host.current?.getBoundingClientRect();
+        if (!area) return null;
+        const block = view.lineBlockAt(selected.from), start = view.coordsAtPos(selected.from, 1);
+        return { top: view.documentTop + block.top - area.top, left: Math.max(0, (start?.left ?? area.left) - area.left), width: selected.image.width };
+      },
+      write: (next) => {
+        const key = next ? JSON.stringify(next) : "";
+        if (key === imageToolKey.current) return;
+        imageToolKey.current = key;
+        setImageTool(next);
+      },
+    });
   };
   // 저장된 북마크를 편집기에 다시 깐다.
   const loadBookmarks = () => {
@@ -234,7 +248,6 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
             { key: "Mod-Shift-b", run: block("quote") },
             { key: "Mod-Shift-8", run: block("bullet") },
             { key: "Mod-Shift-7", run: block("ordered") },
-            { key: "Mod-Shift-9", run: block("task") },
             ...historyKeymap,
             ...defaultKeymap,
           ]),
@@ -244,12 +257,28 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
           bookmarks(() => flags.current.annotationsEnabled && !!latest.current.onBookmarksChange),
           episodeDecorations(),
           findHighlights,
+          images((src) => latest.current.images?.resolve(src) ?? Promise.resolve(null)),
           typingAssist(typing.current),
           clipboard(clipboardContext.current),
           compartments.current.editable.of(editableExtension()),
           compartments.current.attributes.of(attributesExtension()),
           Prec.high(EditorView.domEventHandlers({
-            mousedown: toggleTask,
+            // 그림 파일을 붙여 넣거나 끌어 놓으면 작품의 assets/에 저장하고 이미지로 넣는다.
+            paste: (event, view) => {
+              const files = imageFiles(event.clipboardData), save = latest.current.images?.save;
+              if (!files.length || !save || !flags.current.editable) return false;
+              event.preventDefault();
+              void saveImageFiles(files, save, (image) => insertImage(view, image));
+              return true;
+            },
+            drop: (event, view) => {
+              const files = imageFiles(event.dataTransfer), save = latest.current.images?.save;
+              if (!files.length || !save || !flags.current.editable) return false;
+              event.preventDefault();
+              let at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? undefined;
+              void saveImageFiles(files, save, (image) => { insertImage(view, image, at); at = undefined; });
+              return true;
+            },
             compositionend: () => {
               // 조합 중에 미뤄 둔 외부 변경을 넣는다.
               setTimeout(() => { if (pendingBody.current !== null) applyExternal(pendingBody.current); }, 30);
@@ -266,6 +295,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
               reportFormats(update.view);
               contextSync.current?.();
             }
+            if (update.docChanged || update.selectionSet || update.geometryChanged) reportImageTool(update.view);
             if (update.docChanged && flags.current.editable && !external) {
               const body = encoder.current(update.state.doc.iterLines());
               lastBody.current = body;
@@ -332,6 +362,12 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     if (!visible || inactive) setMenu(null);
   }, [editable, inactive, visible]);
 
+  // 보이는 동안 모바일 툴바에 새 편집기가 열려 있음을 알린다.
+  useEffect(() => {
+    if (!visible || inactive) return;
+    return markEpisodeEditorShown();
+  }, [visible, inactive]);
+
   const baseFont = style.fontFamily || '"Malgun Gothic", "Segoe UI", sans-serif';
   const fontFamily = style.serifSymbols ? `"LofSerifSymbols", ${baseFont}` : baseFont;
   useLayoutEffect(() => {
@@ -370,7 +406,13 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     convertBlankLines(view, manual);
     lineBreak.onChange(manual);
   };
+  // 파일을 골라 assets/에 저장하고 지금 커서 자리에 넣는다.
+  const pickImage = async (view: EditorView) => {
+    const image = await latest.current.images?.save?.();
+    if (image && viewRef.current === view && flags.current.editable) insertImage(view, image);
+  };
   const commands: Record<string, (view: EditorView) => unknown> = {
+    image: (view) => void pickImage(view),
     undo, redo,
     enter: insertParagraph(typing.current),
     divider: insertDivider,
@@ -381,7 +423,6 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     quote: (view) => toggleBlock(view, "quote"),
     bulletList: (view) => toggleBlock(view, "bullet"),
     orderedList: (view) => toggleBlock(view, "ordered"),
-    taskList: (view) => toggleBlock(view, "task"),
     comment: toggleSourceJsdocComment,
     toggleLineBreak: () => changeLineBreak(!latest.current.manualLineBreak),
   };
@@ -570,7 +611,15 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     const paste = async () => {
       const clip = await call<{ text?: string; image?: string }>("readClipboard").catch(() => ({}) as { text?: string; image?: string });
       refocus();
+      // 클립보드에 글이 있으면 붙여 넣기 규칙대로 넣고, 그림만 있으면 assets/에 저장해 이미지로 넣는다.
       if (clip.text) insertPlainText(view, clip.text, latest.current.manualLineBreak === true);
+      else if (clip.image && saveImage) await addImage({ name: "image.png", data: clip.image });
+    };
+    const saveImage = props.images?.save;
+    const addImage = async (file?: { name: string; data: string }) => {
+      const image: EditorImage | null | undefined = await saveImage?.(file);
+      if (image) { refocus(); insertImage(view, image); }
+      else refocus();
     };
     const onQuickNote = props.onQuickNote;
     const items: MenuItem[] = [
@@ -599,6 +648,9 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
             label: "메모 추가", icon: <NotebookPen size={15} />, disabled: !annotationsEnabled,
             action: () => onQuickNote(selected ? text : blockNote, { x: event.clientX, y: event.clientY }),
           }]
+        : []),
+      ...(saveImage && from === to
+        ? [{ label: "이미지 삽입", icon: <ImagePlus size={15} />, disabled: !editable, action: () => void addImage() }]
         : []),
       "separator",
       {
@@ -642,7 +694,6 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     { label: "인용", icon: Quote, command: "quote", active: active.quote },
     { label: "글머리 목록", icon: List, command: "bulletList", active: active.bullet },
     { label: "번호 목록", icon: ListOrdered, command: "orderedList", active: active.ordered },
-    { label: "체크리스트 (Ctrl+Shift+9)", icon: ListTodo, command: "taskList", active: active.task },
     { label: "장면 구분", icon: Minus, command: "divider" },
     { label: "주석 (Ctrl+/)", icon: MessageSquareCode, command: "comment", active: active.comment },
   ];
@@ -672,6 +723,12 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
             <ArrowRightLeft size={16} />
           </button>
         )}
+        {props.images?.save && !readOnly && (
+          <button type="button" aria-label="이미지 삽입" title="이미지 삽입 (assets 폴더에 저장)"
+            onMouseDown={(event) => event.preventDefault()} onClick={() => run("image")}>
+            <ImagePlus size={16} />
+          </button>
+        )}
         {props.lineBreak && visible && (
           <>
             <i className="format-divider" />
@@ -687,13 +744,35 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
         )}
       </FormatBar>
       <div
-        ref={host}
         className={`editor-content episode-editor${manualLineBreak ? " manual-break" : ""}${style.pageViewEnabled ? " page-view" : ""}${props.onBookmarksChange ? " bookmarkable" : ""}`}
         data-divider-style={style.dividerStyle}
         data-page-view={style.pageViewEnabled ? style.pageViewFlow : undefined}
         style={contentVars}
         onContextMenu={openMenu}
-      />
+      >
+        <div ref={host} className="episode-host" />
+        {imageTool && editable && visible && !inactive && (
+          <div className="table-tools image-tools episode-image-tools" role="toolbar" aria-label="이미지 편집"
+            style={{ top: imageTool.top, left: imageTool.left }}>
+            <div className="table-tools-group">
+              {IMAGE_SIZES.map(([label, width]) => (
+                <ImageToolButton key={label} aria-label={`이미지 크기: ${label}`} title={width ? `너비 ${width}px` : "원래 크기"}
+                  className={imageTool.width === width ? "active" : ""}
+                  onPress={() => { if (viewRef.current) setImageWidth(viewRef.current, width); }}>
+                  <span>{label}</span>
+                </ImageToolButton>
+              ))}
+            </div>
+            <div className="table-tools-group danger">
+              <ImageToolButton aria-label="이미지 삭제" title="이미지 삭제"
+                onPress={() => { if (viewRef.current) deleteImage(viewRef.current); }}>
+                <Trash2 size={14} />
+                <span>삭제</span>
+              </ImageToolButton>
+            </div>
+          </div>
+        )}
+      </div>
       {menu && createPortal(
         <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />,
         document.querySelector(".app") ?? document.body,

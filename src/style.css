@@ -7213,11 +7213,49 @@ input.property-text {
   margin-left: -17px;
   pointer-events: none;
 }
-.mobile-app .episode-editor .ep-note-gutter { display: none; }
+/* CodeMirror가 여백 칸에 display를 강제하므로, 메모 칸은 폭을 없애 리본이 본문 쪽으로 밀리지 않게 한다. */
+.mobile-app .episode-editor .ep-note-gutter { width: 0; margin-right: 0; }
 .mobile-app .episode-editor .ep-bookmark-gutter { width: 14px; }
 .mobile-app .episode-editor .ep-bookmark-gutter .cm-gutterElement::before {
   -webkit-mask-position: center 0.22em;
   mask-position: center 0.22em;
   -webkit-mask-size: 14px 14px;
   mask-size: 14px 14px;
+}
+/* 회차 편집기의 이미지: 이미지 줄의 글은 숨기고 그 자리에 그림을 그린다. */
+.episode-editor > .episode-host {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+.episode-editor .md-image {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+  line-height: 0;
+  cursor: pointer;
+}
+.episode-editor .md-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+.episode-editor .cm-line.ep-image-selected .md-image img {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.episode-editor .md-image.missing {
+  padding: 10px 12px;
+  border: 1px dashed var(--border-hover);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-indent: 0;
+}
+.episode-editor .md-image.missing::after { content: attr(data-missing); }
+.episode-editor > .episode-image-tools {
+  position: absolute;
+  transform: translateY(calc(-100% - 8px));
 }

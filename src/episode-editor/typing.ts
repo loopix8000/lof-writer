@@ -36,7 +36,7 @@ export function insertPlainText(view: EditorView, text: string, manual: boolean,
   const atStart = from === line.from && parsed.prefix === 0;
   let insert = kept.map((item, index) => escapeEditText(item, index > 0 || atStart)).join("\n");
   // 구분선 줄에는 글을 넣지 않고 다음 줄에 넣는다.
-  if (parsed.kind === "hr") { from = to = line.to; insert = "\n" + insert; }
+  if (parsed.kind === "hr" || parsed.kind === "image") { from = to = line.to; insert = "\n" + insert; }
   view.dispatch({
     changes: { from, to, insert },
     selection: { anchor: from + insert.length },
@@ -50,8 +50,8 @@ function handleInput(view: EditorView, from: number, to: number, text: string, c
   if (view.composing || view.state.readOnly) return false;
   // 키보드 클립보드의 여러 줄 입력도 붙여 넣기와 같은 문단으로 넣는다.
   if (/[\r\n]/.test(text)) return insertPlainText(view, text, context.manualLineBreak(), from, to);
-  const { state } = view, line = state.doc.lineAt(from);
-  if (parseLine(state, line).kind === "hr" && to <= line.to) {
+  const { state } = view, line = state.doc.lineAt(from), kind = parseLine(state, line).kind;
+  if ((kind === "hr" || kind === "image") && to <= line.to) {
     // 구분선 줄에서 입력하면 다음 줄에 쓴다.
     view.dispatch({
       changes: { from: line.to, insert: "\n" + text },
@@ -142,7 +142,8 @@ export const deleteBackward = (context: TypingContext) => (view: EditorView) => 
   const head = selection.head, line = state.doc.lineAt(head);
   if (head === line.from && line.number > 1) {
     const previous = state.doc.line(line.number - 1);
-    if (parseLine(state, line).prefix === 0 && parseLine(state, previous).kind === "hr") {
+    const before = parseLine(state, previous).kind;
+    if (parseLine(state, line).prefix === 0 && (before === "hr" || before === "image")) {
       view.dispatch({ changes: { from: previous.from, to: line.from }, scrollIntoView: true, userEvent: "delete.backward" });
       return true;
     }
@@ -169,13 +170,14 @@ export function deleteForward(view: EditorView) {
   if (state.readOnly || !selection.empty) return false;
   const line = state.doc.lineAt(selection.head);
   if (selection.head !== line.to) return false;
-  if (parseLine(state, line).kind === "hr") {
+  const own = parseLine(state, line).kind;
+  if (own === "hr" || own === "image") {
     view.dispatch({ changes: { from: line.from, to: Math.min(state.doc.length, line.to + 1) }, userEvent: "delete.forward" });
     return true;
   }
   if (line.number >= state.doc.lines) return false;
   const next = state.doc.line(line.number + 1), parsed = parseLine(state, next);
-  if (parsed.kind === "hr") {
+  if (parsed.kind === "hr" || parsed.kind === "image") {
     view.dispatch({ changes: { from: line.to, to: next.to }, userEvent: "delete.forward" });
     return true;
   }

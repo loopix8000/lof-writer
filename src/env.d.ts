@@ -147,7 +147,8 @@ declare module "*.mjs" {
   export function createEpisodeEncoder(): (lines: Iterable<string>) => string;
   export function commentOpenAfter(line: string, open?: boolean): boolean;
   export function parseEditLine(line: string, open?: boolean): {
-    kind: "p" | "empty" | "heading" | "hr" | "quote" | "bullet" | "task" | "ordered";
+    kind: "p" | "empty" | "heading" | "hr" | "image" | "quote" | "bullet" | "task" | "ordered";
+    image?: { src: string; alt: string; title: string | null; width: number | null } | null;
     prefix: number;
     level?: number;
     checked?: boolean;
@@ -159,6 +160,8 @@ declare module "*.mjs" {
   };
   export function editLineText(line: string, open?: boolean, comments?: boolean): string;
   export function editPrefixLength(line: string, open?: boolean): number;
+  export function parseImageLine(line: string): { src: string; alt: string; title: string | null; width: number | null } | null;
+  export function imageLine(image: { src?: string; alt?: string; title?: string | null; width?: number | null }): string;
   export function escapeEditText(text: string, start?: boolean): string;
   export function editBlocks(lines: string[]): Int32Array;
   export function countHardBreaks(body: string): number;

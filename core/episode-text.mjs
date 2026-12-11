@@ -256,6 +256,27 @@ function escapeStart(content) {
   return content && START_ESCAPES.includes(content[0]) ? "\\" + content : content;
 }
 
+// 이미지 한 줄(![설명|너비](경로 "제목")). 서식 편집기가 쓰는 이미지 표기와 같다.
+const IMAGE_LINE = /^!\[((?:\\[[\]]|[^\]\\])*)\]\((?:<([^<>\n\\]*)>|([^\s<>()\\]+))(?:[ \t]+"([^"\\]*)")?\)$/;
+export function parseImageLine(line) {
+  const m = IMAGE_LINE.exec(line);
+  if (!m) return null;
+  const text = m[1].replace(/\\([[\]])/g, "$1");
+  const sized = /^([\s\S]*)\|(\d{1,4})$/.exec(text);
+  const width = sized && Number(sized[2]) > 0 ? Number(sized[2]) : null;
+  const src = m[2] ?? m[3];
+  if (!src) return null;
+  return { src, alt: width ? sized[1] : text, title: m[4] || null, width };
+}
+// 이미지를 원고에 쓰는 표기. 경로에 빈칸·괄호가 있으면 <>로 감싸고, 너비는 설명 뒤에 |너비로 붙인다.
+export function imageLine({ src, alt, title, width }) {
+  const text = String(alt || "").replace(/\\/g, "").replace(/[[\]]/g, "\\$&") + (width ? `|${width}` : "");
+  const path = String(src || "").replace(/[<>\n\\]/g, "");
+  const dest = /[\s()]/.test(path) ? `<${path}>` : path;
+  const caption = String(title || "").replace(/["\\]/g, "");
+  return `![${text}](${dest}${caption ? ` "${caption}"` : ""})`;
+}
+
 // 편집용 글 한 줄의 종류와 줄머리 기호 길이(prefix).
 function classifyEdit(line, open) {
   if (open) return { kind: "p", prefix: 0 };
@@ -263,6 +284,7 @@ function classifyEdit(line, open) {
   let m;
   if ((m = /^(#{1,6}) /.exec(line))) return { kind: "heading", prefix: m[0].length, level: m[1].length };
   if (/^(?:-{3,}|\*{3,})$/.test(line)) return { kind: "hr", prefix: 0 };
+  if (line.startsWith("![") && parseImageLine(line)) return { kind: "image", prefix: 0 };
   if ((m = /^> ?/.exec(line))) return { kind: "quote", prefix: m[0].length };
   if ((m = /^[-+*] \[([ xX])\] /.exec(line))) return { kind: "task", prefix: m[0].length, checked: m[1] !== " " };
   if (/^[-+*] /.test(line)) return { kind: "bullet", prefix: 2 };
@@ -282,12 +304,16 @@ function classifyMarkdown(line) {
     return { kind: "heading", level: m[1].length, content };
   }
   if (/^([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line)) return { kind: "hr" };
+  // 한 줄을 따로 차지한 이미지만 다룬다. 글 사이에 낀 이미지는 지원하지 않는다.
+  if (line.startsWith("![")) {
+    const image = parseImageLine(line.replace(/[ \t]+$/, ""));
+    if (image) return { kind: "image", image };
+  }
   if (/^>/.test(line)) return { kind: "quote" };
   // 내용이 없는 목록 표식은 서식 편집기도 글자로 읽는다.
   if (/^(?:\d{1,9}[.)]|[-+*])[ \t]*$/.test(line)) return { kind: "p", content: line.replace(/[ \t]+$/, "") };
-  if ((m = /^([-+*])[ \t]+\[([ xX])\][ \t]+(.*)$/.exec(line)))
-    return listItem({ kind: "task", marker: m[1], checked: m[2] !== " ", content: m[3] });
-  if (/^[-+*][ \t]+\[[ xX]\][ \t]*$/.test(line)) return { reason: "빈 체크리스트 항목" };
+  // 집필 편집기는 체크리스트를 다루지 않으므로 체크리스트가 든 회차는 서식 편집기로 연다.
+  if (/^[-+*][ \t]+\[[ xX]\](?:[ \t]|$)/.test(line)) return { reason: "체크리스트" };
   if ((m = /^([-+*])[ \t]+(.*)$/.exec(line))) return listItem({ kind: "bullet", marker: m[1], content: m[2] });
   if (/^\d{1,9}\)[ \t]/.test(line)) return { reason: "괄호 번호 목록" };
   if ((m = /^(\d{1,9})\.[ \t]+(.*)$/.exec(line))) return listItem({ kind: "ordered", number: Number(m[1]), content: m[2] });
@@ -311,6 +337,7 @@ const editPrefix = (item) =>
 // 본문의 한 블록(item)을 편집용 글 한 줄로 바꾼다. 편집용 글로 다시 읽었을 때 같은 뜻이 되는 표기를 고른다.
 function editLine(item, open) {
   if (item.kind === "hr") return { line: "---", open };
+  if (item.kind === "image") return { line: imageLine(item.image), open };
   const parsed = parseInline(item.content, 0, "md", open);
   if (parsed.reason) return { reason: parsed.reason };
   const want = neutral(parsed.parts), prefix = editPrefix(item);
@@ -410,6 +437,7 @@ function markdownLine(line, open) {
   const kind = classifyEdit(line, open);
   if (kind.kind === "empty") return { kind: "empty", md: "", open };
   if (kind.kind === "hr") return { kind: "hr", md: "---", open };
+  if (kind.kind === "image") return { kind: "image", md: line, open };
   const parsed = parseInline(line, kind.prefix, "edit", open);
   const inline = renderMarkdown(parsed.parts);
   // 주석 안에서 시작한 줄은 서식 편집기도 줄머리 기호를 이스케이프하지 않는다.
@@ -488,6 +516,7 @@ export function parseEditLine(line, open = false) {
   const kind = classifyEdit(line, open);
   const result = { ...kind, hides: [], spans: [], comments: [], open };
   if (kind.kind === "empty" || kind.kind === "hr") return result;
+  if (kind.kind === "image") return { ...result, image: parseImageLine(line) };
   const parsed = parseInline(line, kind.prefix, "edit", open);
   if (kind.prefix > 0) result.hides.push({ from: 0, to: kind.prefix, type: "prefix" });
   for (const part of parsed.parts) {
@@ -516,14 +545,14 @@ export function escapeEditText(text, start = false) {
 // 커서가 들어가면 안 되는 줄머리 범위의 길이. 구분선은 줄 전체가 숨겨지므로 줄 길이다.
 export function editPrefixLength(line, open = false) {
   const kind = classifyEdit(line, open);
-  return kind.kind === "hr" ? line.length : kind.prefix;
+  return kind.kind === "hr" || kind.kind === "image" ? line.length : kind.prefix;
 }
 
 // 화면에 보이는 글(기호를 뺀 글). 글자 수 증감과 북마크의 문단 앞부분 글에 쓴다.
 // comments가 참이면 주석도 보이는 글로 넣는다(서식 편집기의 문단 글과 같다).
 export function editLineText(line, open = false, comments = false) {
   const kind = classifyEdit(line, open);
-  if (kind.kind === "empty" || kind.kind === "hr") return "";
+  if (kind.kind === "empty" || kind.kind === "hr" || kind.kind === "image") return "";
   return parseInline(line, kind.prefix, "edit", open).parts
     .map((part) => (part.k === "lit" ? part.lit : part.k === "comment" && comments ? part.raw : "")).join("");
 }

@@ -238,9 +238,9 @@ type EditorMenuOps = {
   fallbackQuickNoteText?: string;
 };
 // 이미지를 눌렀을 때 고르는 크기. 너비(px)로 저장하고 본문 폭보다 넓으면 본문 폭에 맞춘다.
-const IMAGE_SIZES: [string, number | null][] = [["작게", 240], ["보통", 400], ["크게", 640], ["원본", null]];
+export const IMAGE_SIZES: [string, number | null][] = [["작게", 240], ["보통", 400], ["크게", 640], ["원본", null]];
 
-function ImageToolButton({ onPress, ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "onMouseDown"> & { onPress: () => void }) {
+export function ImageToolButton({ onPress, ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "onMouseDown"> & { onPress: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const press = useRef(onPress);
   press.current = onPress;
@@ -1699,6 +1699,7 @@ export default function Writer(props: Parameters<typeof RichWriter>[0]) {
         notes={props.notes}
         onOpenNotes={props.onOpenNotes}
         contextMenu={props.contextMenu}
+        images={props.images}
         onCursorLine={props.onCursorLine}
         onUndoStateChange={props.onUndoStateChange}
         session={props.session}

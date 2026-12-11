@@ -21,6 +21,10 @@ export function selectionText(state: EditorState, from: number, to: number, cont
       out.push(b > a ? context.dividerText() : "");
       continue;
     }
+    if (parsed.kind === "image") {
+      out.push("");
+      continue;
+    }
     let text = "", at = a;
     for (const hide of parsed.hides) {
       if (hide.to <= at) continue;
