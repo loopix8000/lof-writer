@@ -215,6 +215,12 @@ export function useLiquidGlass(
     };
     const schedule = () => { if (frame === undefined) frame = requestAnimationFrame(sync); };
 
+    const blurOnly = blur > 0 ? `blur(${blur}px)` : "";
+    const apply = (value: string) => {
+      target.style.setProperty("-webkit-backdrop-filter", value);
+      target.style.setProperty("backdrop-filter", value);
+    };
+
     // 필터를 새 id로 만들어 건다. 같은 id를 다시 걸면 브라우저가 깨진 필터를 그대로 재사용하므로 id를 바꾼다.
     const mount = () => {
       const id = `lg-filter-${++uid}`;
@@ -223,21 +229,24 @@ export function useLiquidGlass(
       mapKey = "";
       sync();
       // 블러는 CSS로 굴절 뒤에 이어 건다.
-      const value = blur > 0 ? `url(#${id}) blur(${blur}px)` : `url(#${id})`;
-      target.style.setProperty("-webkit-backdrop-filter", value);
-      target.style.setProperty("backdrop-filter", value);
+      apply(blurOnly ? `url(#${id}) ${blurOnly}` : `url(#${id})`);
       previous?.filter.remove();
     };
     mount();
     // className은 React가 다시 쓰므로 데이터 속성으로 표시한다.
     target.setAttribute("data-liquid-glass", "");
 
-    // Android WebView는 백그라운드로 가면 GPU 자원을 정리하면서 필터를 잃고, 돌아와도 스스로 다시 만들지 않는다.
-    // 화면이 다시 보이면 필터를 새로 걸고, GPU가 늦게 준비되는 경우에 대비해 잠시 뒤 한 번 더 건다.
+    // Android WebView는 백그라운드로 가면 GPU 자원을 정리하면서 SVG 필터를 잃고, 돌아와도 스스로 다시 만들지 않는다.
+    // SVG 필터가 깨지면 이어 건 blur()까지 함께 사라지므로, 화면이 숨을 때 굴절을 떼고 CSS 블러만 남겨 둔다.
+    // CSS 블러는 돌아온 첫 화면부터 그려지고, 굴절은 GPU가 준비될 시간을 두고 뒤에 다시 건다.
     const revive = () => {
-      if (document.visibilityState !== "visible") return;
-      mount();
       window.clearTimeout(reviveTimer);
+      if (document.visibilityState !== "visible") {
+        if (blurOnly) apply(blurOnly);
+        return;
+      }
+      // 블러가 없는 유리는 남겨 둘 것이 없으므로 바로 한 번 걸고, 잠시 뒤 한 번 더 건다.
+      if (!blurOnly) mount();
       reviveTimer = window.setTimeout(mount, 400);
     };
 
