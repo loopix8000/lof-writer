@@ -2,6 +2,7 @@ import { call } from "./types";
 
 export type EditorSelection = { anchor: number; head: number };
 export type EditorSession = { scope: string; documentId: string };
+export type ScrollPosition = { top: number; left: number; sourceTop: number; sourceLeft: number };
 type SelectionMode = "rich" | "source" | "episode";
 type WorkspaceState = {
   layout?: unknown;
@@ -15,6 +16,8 @@ let revision = 0, saved = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let saving: Promise<void> | null = null;
 let reportError: (error: unknown) => void = () => {};
+// 스크롤하는 동안에는 움직인 문서의 좌표만 바꾼다. 읽거나 저장할 때 작업 공간에 합친다.
+const pendingScroll = new Map<string, Record<string, ScrollPosition>>();
 
 export function initializeWorkspaceState(value: unknown, report: (error: unknown) => void) {
   reportError = report;
@@ -28,7 +31,24 @@ export function workspaceKey(root: string, project: string) {
 }
 
 export function readWorkspaceState(key: string): WorkspaceState {
+  const pending = pendingScroll.get(key);
+  if (pending) {
+    const current = states[key];
+    states = { ...states, [key]: { ...current, scroll: { ...current?.scroll, ...pending } } };
+    pendingScroll.delete(key);
+  }
   return states[key] ?? {};
+}
+
+export function saveWorkspaceScroll(key: string, id: string, position: ScrollPosition) {
+  if (!initialized || !key) return;
+  let pending = pendingScroll.get(key);
+  const previous = pending?.[id] ?? states[key]?.scroll?.[id] as ScrollPosition | undefined;
+  if (previous?.top === position.top && previous.left === position.left &&
+      previous.sourceTop === position.sourceTop && previous.sourceLeft === position.sourceLeft) return;
+  if (!pending) pendingScroll.set(key, pending = {});
+  pending[id] = position;
+  scheduleSave();
 }
 
 export function readEditorSelection(session: EditorSession | undefined, mode: SelectionMode, length: number): EditorSelection | undefined {
@@ -47,8 +67,13 @@ export function saveEditorSelection(session: EditorSession | undefined, mode: Se
 
 export function saveWorkspaceState(key: string, patch: WorkspaceState) {
   if (!initialized || !key) return;
+  if (patch.scroll) readWorkspaceState(key);
   if (Object.entries(patch).every(([field, value]) => JSON.stringify(states[key]?.[field as keyof WorkspaceState]) === JSON.stringify(value))) return;
   states = { ...states, [key]: { ...states[key], ...patch } };
+  scheduleSave();
+}
+
+function scheduleSave() {
   revision++;
   clearTimeout(timer);
   // 스크롤 중 디스크에 매번 쓰지 않고, 마지막 변경을 모아 저장한다.
@@ -71,6 +96,7 @@ export async function flushWorkspaceState(): Promise<void> {
   clearTimeout(timer);
   if (saving) { await saving; return flushWorkspaceState(); }
   if (saved === revision) return;
+  for (const key of pendingScroll.keys()) readWorkspaceState(key);
   const current = revision, snapshot = states;
   saving = call("setPreferences", { workspaceSessions: snapshot }).then(() => { saved = current; });
   try { await saving; } finally { saving = null; }

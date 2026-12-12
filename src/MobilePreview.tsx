@@ -35,9 +35,9 @@ function render(markdown: string) {
     .join("");
 }
 
-function styles(dark: boolean, fontSize: number, manualLineBreak: boolean) {
+function styles(dark: boolean, fontSize: number, manualLineBreak: boolean, paddingX: number) {
   return `html{background:${dark ? "#1b1b1b" : "#ffffff"};color:${dark ? "#d8d8d8" : "#222222"};}
-body{margin:0;padding:28px 20px 56px;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+body{margin:0;padding:28px ${paddingX}px 56px;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
 font-size:${fontSize}px;line-height:1.8;word-break:keep-all;overflow-wrap:anywhere;}
 header{margin-bottom:28px;}
 header small{display:block;font-size:12px;opacity:.6;margin-bottom:6px;}
@@ -61,6 +61,7 @@ export default function MobilePreview({
   label,
   body,
   manualLineBreak = false,
+  paddingX,
   dark,
   device,
   fontSize,
@@ -72,6 +73,7 @@ export default function MobilePreview({
   label: string;
   body: string;
   manualLineBreak?: boolean;
+  paddingX: number;
   dark: boolean;
   device: string;
   fontSize: number;
@@ -107,9 +109,9 @@ export default function MobilePreview({
     const d = frame.current?.contentDocument;
     if (!d?.body) return;
     const style = d.querySelector("style");
-    if (style) style.textContent = styles(dark, fontSize, manualLineBreak);
+    if (style) style.textContent = styles(dark, fontSize, manualLineBreak, paddingX);
     d.body.innerHTML = `<header><small>${escape(label)}</small><h1>${escape(title || "제목 없음")}</h1></header>${html}`;
-  }, [dark, fontSize, manualLineBreak, label, title, html]);
+  }, [dark, fontSize, manualLineBreak, paddingX, label, title, html]);
   useEffect(paint, [paint]);
   return (
     <aside className="mobile-preview" aria-label="모바일 미리보기">

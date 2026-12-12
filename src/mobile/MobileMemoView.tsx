@@ -21,6 +21,7 @@ import { normalizeEditorStyle, replaceManuscriptSymbols, resolveKindPrefs } from
 import { normalizeTextReplacements } from "../../core/typing.mjs";
 import { plainText } from "../../core/text.mjs";
 import EditorScroll, { type EditorScrollPositions } from "../EditorScroll";
+import { manuscriptPadding } from "../manuscript-padding";
 import HistoryDialog from "../HistoryDialog";
 import MobileDialogPage from "./MobileDialogPage";
 import MemoArchiveDialog from "../MemoArchiveDialog";
@@ -820,13 +821,14 @@ export default function MobileMemoView({
           editing={status !== "저장됨"} belowHeader />
 
         <EditorScroll
+          mobile
           key={`${memo.space}:${memo.path}`}
           documentId={`${memo.space}:${memo.path}`}
           scope={`mobile-memo:${memo.space}`}
           positions={scrollPositions.current}
           visible={true}
         >
-          <article className="m-manuscript-sheet">
+          <article className="m-manuscript-sheet" style={manuscriptPadding("memo", normStyle, true)}>
             <div className="m-memo-meta-line">
               <span>{currentSpaceTitle}</span>
               {parentOf(memo.path) && (

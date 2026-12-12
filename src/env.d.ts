@@ -131,6 +131,8 @@ declare module "*.mjs" {
     textAlign: "left" | "justify" | "center" | "right";
     editorMaxWidth: number;
     editorPaddingX: number;
+    editorPaddingPx: number;
+    pagePaddingMm: number;
     textareaBgColor: string;
     editorTextColor: string;
     serifSymbols: boolean;

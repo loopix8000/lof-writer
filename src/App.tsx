@@ -88,6 +88,7 @@ import { useDaemonUpdateNotice } from "./app/useDaemonUpdateNotice";
 import ContextMenu, { type MenuItem } from "./ContextMenu";
 import { ImageViewer } from "./CoverImage";
 import EditorScroll, { EndMarker } from "./EditorScroll";
+import { manuscriptPadding } from "./manuscript-padding";
 import EpisodeBindingPicker from "./EpisodeBindingPicker";
 import EpisodeProperties, { statusItems } from "./EpisodeProperties";
 import SyncIssueBanner from "./SyncIssueBanner";
@@ -1419,16 +1420,10 @@ export default function App() {
         maxWidth: norm.pageViewEnabled
           ? undefined
           : `${norm.editorMaxWidth}px`,
-        paddingLeft: norm.pageViewEnabled
-          ? undefined
-          : `${norm.editorPaddingX * 0.25}rem`,
-        paddingRight: norm.pageViewEnabled
-          ? undefined
-          : `${norm.editorPaddingX * 0.25}rem`,
+        ...manuscriptPadding(kind, norm),
         backgroundColor: norm.textareaBgColor || undefined,
         color: norm.editorTextColor || undefined,
         ["--editor-max-width" as any]: `${norm.editorMaxWidth}px`,
-        ["--editor-padding-x" as any]: `${norm.editorPaddingX * 0.25}rem`,
         ["--textarea-bg-color" as any]:
           norm.textareaBgColor || "transparent",
         ["--editor-text-color" as any]:
@@ -2381,6 +2376,7 @@ export default function App() {
                 after={previewOpen && (
                   <MobilePreview
                     title={active.title}
+                    paddingX={normalizeEditorStyle(prefs, active.kind).editorPaddingPx}
                     label={`${labels[active.kind]} · ${numberOf(active)}`}
                     body={active.body}
                     manualLineBreak={!!active.manualLineBreak}

@@ -26,6 +26,7 @@ export const DEFAULT_EDITOR_STYLE = {
   dividerText: "***",
   dividerPaddingY: 2,
   pageViewEnabled: false,
+  pagePaddingMm: 15,
   pageViewFlow: "vertical",
 };
 
@@ -348,6 +349,7 @@ export const DEFAULT_NOTE_EDITOR_STYLE = {
   dividerText: "***",
   dividerPaddingY: 1,
   pageViewEnabled: false,
+  pagePaddingMm: 15,
   pageViewFlow: "vertical",
 };
 
@@ -404,6 +406,8 @@ export function normalizeEditorStyle(prefs = {}, kind) {
   const isNoteKind = isNoteKindId(kind);
   const def = isNoteKind ? DEFAULT_NOTE_EDITOR_STYLE : DEFAULT_EDITOR_STYLE;
   const target = kind ? resolveKindPrefs(prefs, kind) : prefs || {};
+  // 기존 설정과 프리셋의 한 단계는 4px로 환산하고, 1px 단위로 조절한 값도 유지한다.
+  const editorPaddingPx = Math.round(clampNum(target.editorPaddingX, 0, 10, def.editorPaddingX) * 4);
   let fontFamily = typeof target.fontFamily === "string" ? target.fontFamily : def.fontFamily;
   // 이전 설정의 제외된 글꼴은 리디바탕 선택을 유지하거나 시스템 바탕체로 전환한다.
   if (/\bKoPub(?:World)?Batang\b/i.test(fontFamily)) {
@@ -423,7 +427,9 @@ export function normalizeEditorStyle(prefs = {}, kind) {
       ? target.textAlign
       : def.textAlign,
     editorMaxWidth: Math.round(clampNum(target.editorMaxWidth, 350, 3000, def.editorMaxWidth)),
-    editorPaddingX: Math.round(clampNum(target.editorPaddingX, 0, 10, def.editorPaddingX)),
+    editorPaddingX: editorPaddingPx / 4,
+    editorPaddingPx,
+    pagePaddingMm: Math.round(clampNum(target.pagePaddingMm, 0, 30, def.pagePaddingMm)),
     textareaBgColor: typeof target.textareaBgColor === "string" ? target.textareaBgColor.trim() : "",
     editorTextColor: typeof target.editorTextColor === "string" ? target.editorTextColor.trim() : "",
     serifSymbols:

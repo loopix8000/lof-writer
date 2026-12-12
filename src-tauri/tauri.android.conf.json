@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "version": "2.0.0",
+  "version": "2.0.1-beta.1",
   "bundle": {
     "android": {
-      "versionCode": 94
+      "versionCode": 95
     }
   }
 }

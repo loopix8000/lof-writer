@@ -1733,7 +1733,8 @@
 }
 
 .m-manuscript-sheet {
-  padding: 14px 20px 100px;
+  padding-block: 14px 100px;
+  --bookmark-inset: max(0px, 17px - var(--editor-padding-x, 20px));
   min-height: 100%;
   /* 세로 flex인 스크롤 상자 안에서 화면 높이로 줄어들면 원고가 판 밖으로 넘쳐, 새 집필 편집기가 이 판을
      스크롤 상자로 잘못 알고 찾기·북마크 위치를 엉뚱하게 잡는다. 원고 길이만큼 늘어나게 한다. */
@@ -1840,6 +1841,14 @@
   user-select: text;
 }
 
+/* 여백이 리본보다 좁으면 북마크가 있는 문단에서만 부족한 폭을 확보한다. */
+.m-manuscript-sheet .episode-editor .cm-line.bookmarked,
+.m-manuscript-sheet .editor-content .tiptap > .bookmarked {
+  margin-left: var(--bookmark-inset);
+}
+.m-manuscript-sheet .ep-bookmark-gutter .cm-gutterElement.bookmarked::before {
+  transform: translateX(var(--bookmark-inset));
+}
 .mobile-app .editor-content.bookmarkable .tiptap > :is(p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, pre):not(.is-editor-empty)::before,
 .mobile-app .editor-content .tiptap > .bookmarked::before {
   left: -17px;
@@ -4033,9 +4042,38 @@
 /* 집필 에디터 내부 데스크톱 여백 제거 및 터치 컨트롤 가시성 보장 */
 .mobile-app .editor-scroll {
   padding: 0 !important;
-  /* 모바일은 기본 얇은 스크롤바를 쓰고, 폭을 차지하는 환경에서도 본문 중심을 유지한다. */
   scrollbar-width: thin;
   scrollbar-gutter: stable both-edges;
+}
+
+/* 터치 화면의 표시 막대는 원고 너비나 터치 영역을 차지하지 않는다. */
+.mobile-app .editor-scroll.m-touch-scroll { scrollbar-width: none; }
+.mobile-app .editor-scroll.m-touch-scroll::-webkit-scrollbar { display: none; }
+.m-editor-scroll-track:not([hidden]) {
+  position: sticky;
+  order: -1;
+  top: 3px;
+  align-self: flex-end;
+  margin-right: 2px;
+  flex: 0 0 0;
+  height: 0;
+  width: 4px;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  will-change: transform;
+}
+.m-editor-scroll-track.scrolling {
+  opacity: 1;
+  transition-duration: 70ms;
+}
+.m-editor-scroll-track::before {
+  content: "";
+  display: block;
+  height: var(--thumb-height);
+  border-radius: 999px;
+  background: var(--scrollbar);
 }
 
 .mobile-app .editor-find.is-floating {

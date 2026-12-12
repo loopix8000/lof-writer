@@ -22,6 +22,7 @@ import Writer from "./Writer";
 import { memoLinkSource, type DocumentLinkSource } from "./document-links";
 import { memoImageScope, useImages } from "./app/useDocumentImages";
 import EditorScroll, { type EditorScrollPositions } from "./EditorScroll";
+import { manuscriptPadding } from "./manuscript-padding";
 import RetainedTab from "./RetainedTab";
 import { groupIds, groupShortcutIndex, isGroupId, legacyPairedGroup, type GroupId, type SplitDirection } from "./split/layout";
 import { groupAttributes, tabAttributes, tabBarAttributes, type SplitDrag, type SplitGroups } from "./split/controller";
@@ -1201,12 +1202,10 @@ export default function MemoSession({
       className: `manuscript${norm.pageViewEnabled ? " page-view-manuscript" : ""}${norm.textareaBgColor ? " has-sheet-bg" : ""}`,
       style: {
         maxWidth: norm.pageViewEnabled ? undefined : `${norm.editorMaxWidth}px`,
-        paddingLeft: norm.pageViewEnabled ? undefined : `${norm.editorPaddingX * 0.25}rem`,
-        paddingRight: norm.pageViewEnabled ? undefined : `${norm.editorPaddingX * 0.25}rem`,
+        ...manuscriptPadding(kind, norm),
         backgroundColor: norm.textareaBgColor || undefined,
         color: norm.editorTextColor || undefined,
         ["--editor-max-width" as any]: `${norm.editorMaxWidth}px`,
-        ["--editor-padding-x" as any]: `${norm.editorPaddingX * 0.25}rem`,
         ["--textarea-bg-color" as any]: norm.textareaBgColor || "var(--surface)",
         ["--editor-text-color" as any]: norm.editorTextColor || "inherit",
       } as React.CSSProperties,

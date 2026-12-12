@@ -8,7 +8,8 @@ export default function FormatBar({ inactive, visible, children }: { inactive: b
   useLiquidGlass(ref, visible);
   useLayoutEffect(() => {
     const bar = ref.current, scroll = bar?.closest<HTMLElement>(".editor-scroll");
-    if (!bar || !scroll || !visible) return;
+    // 모바일은 하단 툴바를 쓰므로 숨긴 PC 서식 막대의 위치를 스크롤마다 재지 않는다.
+    if (!bar || !scroll || !visible || bar.closest(".mobile-app")) return;
     let frame: number | undefined;
     const update = () => {
       frame = undefined;

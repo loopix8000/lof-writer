@@ -42,13 +42,11 @@ export const bookmarkField = StateField.define<BookmarkState>({
     return marks === value.marks && hover === value.hover && flash === value.flash ? value : { marks, hover, flash };
   },
   provide: (field) => EditorView.decorations.compute([field], (state) => {
-    const { hover, flash } = state.field(field), length = state.doc.length;
-    const lines = new Map<number, string>();
-    if (hover !== null && hover <= length) lines.set(hover, "bookmark-target");
-    if (flash !== null && flash <= length) lines.set(flash, `${lines.get(flash) ?? ""} bookmark-flash`.trim());
-    return Decoration.set(
-      [...lines].sort((a, b) => a[0] - b[0]).map(([pos, name]) => Decoration.line({ class: name }).range(state.doc.lineAt(pos).from)),
-    );
+    const { marks, hover, flash } = state.field(field), length = state.doc.length;
+    const lines = marks.map((pos) => bookmarkedLine.range(pos));
+    if (hover !== null && hover <= length) lines.push(Decoration.line({ class: "bookmark-target" }).range(state.doc.lineAt(hover).from));
+    if (flash !== null && flash <= length) lines.push(Decoration.line({ class: "bookmark-flash" }).range(state.doc.lineAt(flash).from));
+    return Decoration.set(lines, hover !== null || flash !== null);
   }),
 });
 
@@ -96,6 +94,7 @@ export function bookmarkTarget(doc: Text, pos: number) {
 class Ribbon extends GutterMarker {
   elementClass = "bookmarked";
 }
+const bookmarkedLine = Decoration.line({ class: "bookmarked" });
 const ribbon = new Ribbon();
 
 // 왼쪽 여백의 북마크 자리. 모든 줄에 누를 자리를 두고 리본은 CSS로 그린다.

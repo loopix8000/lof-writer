@@ -10,7 +10,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useId, useLayoutEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import {
   DEFAULT_EDITOR_STYLE,
   DEFAULT_NOTE_EDITOR_STYLE,
@@ -23,6 +23,7 @@ import {
   normalizeUserFonts,
 } from "../../core/typesetting.mjs";
 import { syncUserFonts } from "../font-loader";
+import { paddingPreviewKey } from "../manuscript-padding";
 import PillTabs from "../PillTabs";
 import {
   call,
@@ -52,6 +53,51 @@ function presetLabel(preset: Preset) {
   return `${preset.environment} ${preset.name}`;
 }
 
+function PaddingControl({ kind, page, value, onSave }: {
+  kind: Props["targetKind"];
+  page: boolean;
+  value: number;
+  onSave: (value: number) => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const label = page ? "A4 좌우 여백" : "원고 좌우 여백";
+  const unit = page ? "mm" : "px", max = page ? 30 : 40;
+  const amount = draft ? Math.max(0, Math.min(max, Math.round(Number(draft)))) : value;
+  const key = paddingPreviewKey(kind, page);
+  useLayoutEffect(() => {
+    if (draft === null) return;
+    const root = document.documentElement.style;
+    root.setProperty(key, `${amount}${unit}`);
+    return () => { root.removeProperty(key); };
+  }, [key, draft, amount, unit]);
+  const commit = () => {
+    if (amount !== value) onSave(amount);
+    setDraft(null);
+  };
+  return (
+    <div className="typesetting-padding">
+      <label htmlFor={id}>{label} ({unit})</label>
+      <input
+        type="range" min={0} max={max} step={1} value={amount}
+        aria-label={`${label} 조절`} aria-valuetext={`양쪽 각각 ${amount}${unit}`}
+        onChange={(e) => setDraft(e.currentTarget.value)}
+        onPointerUp={commit} onPointerCancel={() => setDraft(null)} onKeyUp={commit} onBlur={commit}
+      />
+      <input
+        id={id} type="number" inputMode="numeric" min={0} max={max} step={1}
+        aria-label={label} value={draft ?? value}
+        onChange={(e) => setDraft(e.currentTarget.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") { e.stopPropagation(); setDraft(null); }
+        }}
+      />
+    </div>
+  );
+}
+
 export default function TypesettingSettings({
   prefs,
   savePrefs,
@@ -75,6 +121,7 @@ export default function TypesettingSettings({
   const targetKindInfo =
     TYPESETTING_KINDS.find((k) => k.id === targetKind) || TYPESETTING_KINDS[0];
   const kindEditorStyle = normalizeEditorStyle(prefs, targetKind);
+  const pagePadding = !isMobile && kindEditorStyle.pageViewEnabled;
   const currentPreset = PLATFORM_STYLE_PRESETS.find((preset) =>
     Object.entries(preset.style).every(
       ([key, value]) => kindEditorStyle[key as keyof typeof kindEditorStyle] === value,
@@ -302,7 +349,7 @@ export default function TypesettingSettings({
       <div className="settings-subsection">
         <h3>{targetKindInfo.label} · 문단·본문 조판 세부 설정</h3>
         <p className="settings-description">
-          글꼴, 자간, 단락 간격, 첫 줄 들여쓰기, 정렬, 구분선 모양을 세밀하게 조정합니다.
+          글꼴, 자간, 단락 간격, 좌우 여백, 첫 줄 들여쓰기, 정렬, 구분선 모양을 조정합니다.
         </p>
         <div className="settings-grid">
           <label>
@@ -462,6 +509,13 @@ export default function TypesettingSettings({
               <option value="right">오른쪽 정렬</option>
             </select>
           </label>
+          <PaddingControl
+            key={`${targetKind}-${pagePadding}`}
+            kind={targetKind}
+            page={pagePadding}
+            value={pagePadding ? kindEditorStyle.pagePaddingMm : kindEditorStyle.editorPaddingPx}
+            onSave={(value) => updateTargetPrefs(pagePadding ? { pagePaddingMm: value } : { editorPaddingX: value / 4 })}
+          />
           <label>
             구분선 모양
             <select
@@ -767,22 +821,6 @@ export default function TypesettingSettings({
             />
           </label>
           <label>
-            원고 좌우 여백 (단계)
-            <input
-              type="number"
-              min={0}
-              max={10}
-              step={1}
-              aria-label="원고 좌우 여백"
-              value={kindEditorStyle.editorPaddingX}
-              onChange={(e) =>
-                updateTargetPrefs({
-                  editorPaddingX: Math.min(10, Math.max(0, Number(e.target.value) || 0)),
-                })
-              }
-            />
-          </label>
-          <label>
             원고지 배경색 / 글자색
             <div className="color-pair-row">
               <input
@@ -819,7 +857,7 @@ export default function TypesettingSettings({
         <div className="settings-toggles" style={{ marginTop: 16 }}>
           <SettingsToggle
             label="A4 인쇄 규격 쪽 보기 (210mm × 297mm)"
-            description="원고 영역을 실제 A4 인쇄 시트(여백 20mm·15mm)와 페이지 구분선으로 표시합니다."
+            description="PC에서 A4 용지와 페이지 구분선을 표시합니다. 상하 여백은 20mm이며 좌우 여백은 문단·본문 조판에서 따로 조절합니다."
             checked={kindEditorStyle.pageViewEnabled}
             onChange={(checked) =>
               updateTargetPrefs({ pageViewEnabled: checked })

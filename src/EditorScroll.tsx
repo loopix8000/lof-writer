@@ -1,13 +1,7 @@
-import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, type ReactNode, type UIEvent } from "react";
 import { Feather } from "lucide-react";
-import { readWorkspaceState, saveWorkspaceState } from "./workspace-state";
-
-type ScrollPosition = {
-  top: number;
-  left: number;
-  sourceTop: number;
-  sourceLeft: number;
-};
+import { readWorkspaceState, saveWorkspaceScroll, type ScrollPosition } from "./workspace-state";
+import { attachEditorScrollbar } from "./mobile/editor-scrollbar";
 
 export type EditorScrollPositions = Map<string, ScrollPosition>;
 
@@ -21,35 +15,38 @@ export function EndMarker() {
 
 // 문서마다 스크롤을 기억하고, 편집기 내용이 붙은 뒤 화면을 그리기 전에 복원한다.
 // interrupt가 바뀌면(출처 링크·북마크로 특정 위치로 이동) 남은 복원을 멈춰 이동한 위치를 덮어쓰지 않는다.
-export default function EditorScroll({ documentId, positions, scope, visible = true, interrupt, children }: {
+export default function EditorScroll({ documentId, positions, scope, visible = true, interrupt, mobile = false, children }: {
   documentId: string;
   positions: EditorScrollPositions;
   scope?: string;
   visible?: boolean;
   interrupt?: number | null;
+  mobile?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const indicator = useRef<HTMLDivElement>(null);
   const restoring = useRef(false);
   const cancelRestore = useRef<(() => void) | null>(null);
-  const remember = useCallback(() => {
+  const remember = useCallback((event?: UIEvent<HTMLDivElement>) => {
     const element = ref.current;
+    const target = event?.target;
+    // 표·도구 막대 등 본문 안의 별도 스크롤은 원고 위치를 바꾸지 않는다.
+    if (target && target !== element && !(target instanceof HTMLElement && target.matches(".source-editor .cm-scroller"))) return;
     // 메모 화면이나 PIN 화면에 가려진 동안의 높이 0을 저장하지 않는다.
-    if (!element?.clientHeight || restoring.current) return;
-    const source = element.querySelector<HTMLElement>(".source-editor .cm-scroller");
+    if (restoring.current || !element?.clientHeight) return;
+    const previous = positions.get(documentId);
+    const source = target instanceof HTMLElement && target !== element
+      ? target
+      : !event || !previous ? element.querySelector<HTMLElement>(".source-editor .cm-scroller") : null;
     const position = {
       top: element.scrollTop,
       left: element.scrollLeft,
-      sourceTop: source?.scrollTop ?? 0,
-      sourceLeft: source?.scrollLeft ?? 0,
+      sourceTop: source?.scrollTop ?? previous?.sourceTop ?? 0,
+      sourceLeft: source?.scrollLeft ?? previous?.sourceLeft ?? 0,
     };
     positions.set(documentId, position);
-    if (scope) {
-      const scroll = readWorkspaceState(scope).scroll ?? {};
-      const previous = scroll[documentId];
-      if (JSON.stringify(previous) !== JSON.stringify(position))
-        saveWorkspaceState(scope, { scroll: { ...scroll, [documentId]: position } });
-    }
+    if (scope) saveWorkspaceScroll(scope, documentId, position);
   }, [documentId, positions, scope]);
 
   useLayoutEffect(() => {
@@ -72,6 +69,7 @@ export default function EditorScroll({ documentId, positions, scope, visible = t
       }
     };
     if (element && saved && visible) {
+      positions.set(documentId, saved);
       restoring.current = true;
       restore();
       frame = requestAnimationFrame(restore);
@@ -95,6 +93,7 @@ export default function EditorScroll({ documentId, positions, scope, visible = t
       }
     }
     function stopRestoring() {
+      if (canceled) return;
       canceled = true;
       restoring.current = false;
       observer?.disconnect(); resize?.disconnect();
@@ -123,5 +122,15 @@ export default function EditorScroll({ documentId, positions, scope, visible = t
     if (interrupt) cancelRestore.current?.();
   }, [interrupt]);
 
-  return <div ref={ref} className="editor-scroll" onScrollCapture={remember}>{children}</div>;
+  useLayoutEffect(() => {
+    const scroll = ref.current, track = indicator.current;
+    if (scroll && track) return attachEditorScrollbar(scroll, track);
+  }, [mobile, documentId]);
+
+  return (
+    <div ref={ref} className="editor-scroll" onScrollCapture={remember}>
+      {children}
+      {mobile && <div ref={indicator} className="m-editor-scroll-track" aria-hidden="true" hidden />}
+    </div>
+  );
 }

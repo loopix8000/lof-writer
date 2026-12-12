@@ -2688,6 +2688,24 @@ body.sidebar-resizing * {
   padding: 8px 10px;
   font-size: 13px;
 }
+.typesetting-padding {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  gap: 6px 12px;
+  align-items: center;
+}
+.typesetting-padding label { grid-column: 1 / -1; }
+.typesetting-padding input[type="range"] {
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent);
+}
+.typesetting-padding input[type="number"] { font-variant-numeric: tabular-nums; }
 .settings-section > p {
   margin: 12px 0 18px;
 }

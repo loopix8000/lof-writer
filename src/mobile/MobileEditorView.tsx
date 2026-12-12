@@ -56,6 +56,7 @@ import { type Dialog } from "../app/model";
 import TypesettingSettings from "../app/TypesettingSettings";
 import type { FileTreeController } from "../app/useFileTree";
 import EditorScroll, { EndMarker, type EditorScrollPositions } from "../EditorScroll";
+import { manuscriptPadding } from "../manuscript-padding";
 import type { MenuItem } from "../ContextMenu";
 import EpisodeProperties from "../EpisodeProperties";
 import PlatformCount from "../PlatformCount";
@@ -1043,6 +1044,7 @@ export default function MobileEditorView({
 
       {/* 본문 에디터 스크롤 영역 */}
       <EditorScroll
+        mobile
         key={active.id}
         documentId={`mobile\n${active.id}`}
         scope={workspaceKey(lib.root, active.projectId)}
@@ -1053,6 +1055,7 @@ export default function MobileEditorView({
         <article
           className="m-manuscript-sheet"
           style={{
+            ...manuscriptPadding(active.kind, norm, true),
             backgroundColor: norm.textareaBgColor || undefined,
             color: norm.editorTextColor || undefined,
           }}
