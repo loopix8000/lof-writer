@@ -5800,16 +5800,6 @@ input.property-text {
   color: var(--muted);
 }
 
-.preset-shared {
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-}
-
-.preset-shared strong {
-  flex-shrink: 0;
-}
-
 .preset-picker.compact .preset-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr));
   gap: 6px;
@@ -5818,10 +5808,6 @@ input.property-text {
 .preset-picker.compact .preset-card {
   padding: 8px 9px;
   gap: 3px;
-}
-
-.preset-picker.compact .preset-shared {
-  justify-content: space-between;
 }
 
 .preset-picker.compact small {
@@ -7154,6 +7140,16 @@ input.property-text {
   text-align: var(--editor-text-align, left);
 }
 .episode-editor .ep-strong { font-weight: bold; }
+/* 리디바탕은 400 한 종류다. 글자 폭을 유지하면서 300은 배경색으로 획을 줄이고 500부터는 글자색으로 늘린다. */
+.episode-editor[data-ridi-weight] .cm-line:where(:not(.ep-code, .ep-hr, .ep-image)) {
+  -webkit-text-stroke-width: clamp(0em, calc((var(--editor-font-weight) - 400) * 0.00014em), 0.05em);
+}
+.episode-editor[data-ridi-weight="300"] .cm-line:where(:not(.ep-code, .ep-hr, .ep-image)) {
+  -webkit-text-stroke: 0.012em var(--editor-paper);
+}
+.episode-editor[data-ridi-weight] :is(.ep-strong, .ep-heading, .ep-header .ep-cell) {
+  -webkit-text-stroke: 0.055em currentColor;
+}
 .episode-editor .ep-em { font-style: italic; }
 .episode-editor .ep-del { text-decoration: line-through; }
 .episode-editor .ep-link { color: var(--accent); text-decoration: underline; cursor: pointer; }

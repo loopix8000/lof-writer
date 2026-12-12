@@ -405,6 +405,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
   }, [editable, inactive, visible]);
 
   const baseFont = style.fontFamily || '"Malgun Gothic", "Segoe UI", sans-serif';
+  const ridiBatang = /^["']?RIDIBatang["']?\s*(?:,|$)/i.test(baseFont);
   const fontFamily = style.serifSymbols ? `"LofSerifSymbols", ${baseFont}` : baseFont;
   useLayoutEffect(() => {
     viewRef.current?.requestMeasure();
@@ -713,6 +714,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     ["--editor-font-family" as any]: fontFamily,
     ["--editor-font-size" as any]: `${style.fontSize}px`,
     ["--editor-font-weight" as any]: String(style.fontWeight),
+    ["--editor-paper" as any]: style.textareaBgColor || "var(--surface)",
     ["--editor-letter-spacing" as any]: `${style.letterSpacing}em`,
     ["--editor-line-height" as any]: String(style.lineHeight),
     ["--editor-block-gap" as any]: `${manualLineBreak ? 0 : style.blockGap}em`,
@@ -786,6 +788,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
       </FormatBar>
       <div
         className={`editor-content episode-editor${manualLineBreak ? " manual-break" : ""}${style.pageViewEnabled ? " page-view" : ""}${props.onBookmarksChange ? " bookmarkable" : ""}`}
+        data-ridi-weight={ridiBatang ? style.fontWeight : undefined}
         data-divider-style={style.dividerStyle}
         data-page-view={style.pageViewEnabled ? style.pageViewFlow : undefined}
         style={contentVars}

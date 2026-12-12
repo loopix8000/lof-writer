@@ -48,12 +48,8 @@ type Props = {
 type Preset = (typeof PLATFORM_STYLE_PRESETS)[number];
 type PresetEnvironment = "모바일" | "데스크톱";
 
-function isSharedPreset(preset: Preset) {
-  return preset.environment === "일반 문서 기본";
-}
-
 function presetLabel(preset: Preset) {
-  return isSharedPreset(preset) ? preset.name : `${preset.environment} ${preset.name}`;
+  return `${preset.environment} ${preset.name}`;
 }
 
 export default function TypesettingSettings({
@@ -67,7 +63,8 @@ export default function TypesettingSettings({
   inPanel,
   isMobile = false,
 }: Props) {
-  const [environment, setEnvironment] = useState<PresetEnvironment>(isMobile ? "모바일" : "데스크톱");
+  const environments: PresetEnvironment[] = isMobile ? ["모바일", "데스크톱"] : ["데스크톱", "모바일"];
+  const [environment, setEnvironment] = useState<PresetEnvironment>(environments[0]);
   const [installingFont, setInstallingFont] = useState(false);
   const [systemPickerOpen, setSystemPickerOpen] = useState(false);
   const [systemFonts, setSystemFonts] = useState<SystemFontOption[] | null>(null);
@@ -226,15 +223,14 @@ export default function TypesettingSettings({
   }
 
   function renderPreset(preset: Preset) {
-    const shared = isSharedPreset(preset);
     const current = preset === currentPreset;
     const { editorMaxWidth, lineHeight } = preset.style;
-    const summary = shared ? preset.environment : `폭 ${editorMaxWidth}px · 행간 ${lineHeight}`;
+    const summary = `폭 ${editorMaxWidth}px · 행간 ${lineHeight}`;
     return (
       <button
         key={preset.id}
         type="button"
-        className={shared ? "preset-card preset-shared" : "preset-card"}
+        className="preset-card"
         aria-current={current || undefined}
         title={inPanel ? preset.description : undefined}
         onClick={() => {
@@ -292,15 +288,15 @@ export default function TypesettingSettings({
           label="조판 프리셋 환경"
           value={environment}
           onChange={setEnvironment}
-          items={[
-            { value: "모바일", label: "모바일", icon: <Smartphone size={15} /> },
-            { value: "데스크톱", label: "데스크톱", icon: <Monitor size={15} /> },
-          ]}
+          items={environments.map((value) => ({
+            value,
+            label: value,
+            icon: value === "모바일" ? <Smartphone size={15} /> : <Monitor size={15} />,
+          }))}
         />
         <div className="preset-grid" role="tabpanel" aria-label={`${environment} 조판 프리셋`}>
           {PLATFORM_STYLE_PRESETS.filter((preset) => preset.environment === environment).map(renderPreset)}
         </div>
-        {PLATFORM_STYLE_PRESETS.filter(isSharedPreset).map(renderPreset)}
       </div>
 
       <div className="settings-subsection">

@@ -172,7 +172,7 @@ export const PLATFORM_STYLE_PRESETS = [
   {
     id: "notepad",
     name: "메모장",
-    environment: "일반 문서 기본",
+    environment: "데스크톱",
     description: "들여쓰기·단락 여백·자동 줄바꿈 없는 노트 조판 (폭 920px · 줄간격 1.65)",
     style: {
       fontFamily: "",
