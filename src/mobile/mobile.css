@@ -1734,8 +1734,8 @@
 
 .m-manuscript-sheet {
   padding-block: 14px 100px;
-  --bookmark-space: min(17px, var(--editor-padding-x, 20px));
-  --bookmark-width: clamp(2px, var(--bookmark-space), 14px);
+  /* 리본 14px과 본문 사이 3px 중 원고 여백만으로 확보되지 않는 폭. */
+  --bookmark-inset: max(0px, 17px - var(--editor-padding-x, 20px));
   min-height: 100%;
   /* 세로 flex인 스크롤 상자 안에서 화면 높이로 줄어들면 원고가 판 밖으로 넘쳐, 새 집필 편집기가 이 판을
      스크롤 상자로 잘못 알고 찾기·북마크 위치를 엉뚱하게 잡는다. 원고 길이만큼 늘어나게 한다. */
@@ -1842,15 +1842,29 @@
   user-select: text;
 }
 
-/* 좁은 여백에서는 리본만 줄인다. 문단 폭과 들여쓰기, 줄바꿈은 그대로 유지한다. */
-.m-manuscript-sheet .ep-bookmark-gutter .cm-gutterElement.bookmarked::before {
-  width: var(--bookmark-width);
-  transform: translateX(calc(17px - var(--bookmark-space)));
+/* 여백 칸 안쪽은 잘리므로 리본을 담은 칸 자체를 옮긴다. */
+.m-manuscript-sheet .episode-editor .ep-bookmark-gutter {
+  transform: translateX(var(--bookmark-inset));
+}
+/* 이미 들여쓴 폭을 먼저 쓰고 부족한 만큼만 첫 줄을 민다. */
+.m-manuscript-sheet .episode-editor .cm-line.ep-bookmarked:not(.ep-heading, .ep-list, .ep-quote, .ep-image, .ep-row, .ep-code),
+.m-manuscript-sheet .editor-content .tiptap > p.bookmarked:not(:has(> .md-image:first-child)) {
+  text-indent: max(var(--editor-indent, 0px), var(--bookmark-inset));
+}
+.m-manuscript-sheet .episode-editor .cm-line.ep-bookmarked.ep-heading,
+.m-manuscript-sheet .editor-content .tiptap > :is(h1, h2, h3, h4, h5, h6).bookmarked {
+  text-indent: var(--bookmark-inset);
+}
+/* 목록 기호, 인용선, 그림도 리본과 겹치지 않게 블록 시작점을 옮긴다. */
+.m-manuscript-sheet .episode-editor .cm-line.ep-bookmarked:is(.ep-list, .ep-quote, .ep-image, .ep-row, .ep-code),
+.m-manuscript-sheet .editor-content .tiptap > .bookmarked:is(ul, ol, blockquote, pre, p:has(> .md-image:first-child)) {
+  margin-left: var(--bookmark-inset);
+  --bookmark-relative-offset: 0px;
 }
 .mobile-app .editor-content.bookmarkable .tiptap > :is(p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, pre):not(.is-editor-empty)::before,
 .mobile-app .editor-content .tiptap > .bookmarked::before {
-  left: calc(0px - var(--bookmark-space, 17px));
-  width: var(--bookmark-width, 14px);
+  left: calc(var(--bookmark-relative-offset, var(--bookmark-inset, 0px)) - 17px);
+  width: 14px;
   pointer-events: none;
   -webkit-mask-position: center 0.22em;
   mask-position: center 0.22em;

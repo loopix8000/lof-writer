@@ -11,6 +11,7 @@ export const flashLine = StateEffect.define<number | null>();
 const hoverLine = StateEffect.define<number | null>();
 
 type BookmarkState = { marks: readonly number[]; hover: number | null; flash: number | null };
+const bookmarkedLine = Decoration.line({ class: "ep-bookmarked" });
 
 // 블록의 첫 줄 시작이 아닌 자리(문단이 합쳐져 사라진 북마크)는 뺀다.
 function valid(doc: Text, positions: number[]) {
@@ -46,16 +47,24 @@ export const bookmarkField = StateField.define<BookmarkState>({
     return marks === value.marks && hover === value.hover && flash === value.flash ? value : { marks, hover, flash };
   },
   provide: (field) => EditorView.decorations.compute([field], (state) => {
-    // 리본은 여백 칸에서만 그린다. 본문에는 일시적인 강조만 한 줄에 하나씩 적용한다.
-    const { hover, flash } = state.field(field), length = state.doc.length;
-    if (hover === null && flash === null) return Decoration.none;
+    // 여백을 확보할 줄과 일시적인 강조가 겹치면 하나의 줄 장식으로 합친다.
+    const { marks, hover, flash } = state.field(field), length = state.doc.length;
+    if (hover === null && flash === null)
+      return marks.length ? Decoration.set(marks.map((pos) => bookmarkedLine.range(pos))) : Decoration.none;
     const lines = new Map<number, string>();
     if (hover !== null && hover <= length) lines.set(state.doc.lineAt(hover).from, "bookmark-target");
     if (flash !== null && flash <= length) {
       const pos = state.doc.lineAt(flash).from;
       lines.set(pos, lines.has(pos) ? "bookmark-target bookmark-flash" : "bookmark-flash");
     }
-    return Decoration.set([...lines].map(([pos, name]) => Decoration.line({ class: name }).range(pos)), true);
+    const ranges = marks.map((pos) => {
+      const highlight = lines.get(pos);
+      if (!highlight) return bookmarkedLine.range(pos);
+      lines.delete(pos);
+      return Decoration.line({ class: `ep-bookmarked ${highlight}` }).range(pos);
+    });
+    for (const [pos, name] of lines) ranges.push(Decoration.line({ class: name }).range(pos));
+    return Decoration.set(ranges, lines.size > 0);
   }),
 });
 
