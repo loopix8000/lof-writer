@@ -55,6 +55,7 @@ import { redoDepth, undoDepth } from "@tiptap/pm/history";
 import type { EditorProps, EditorView } from "@tiptap/pm/view";
 import { createCachedMarkdown } from "./cached-markdown";
 import { TagStrike } from "./strike-extension";
+import { proseMirrorInsets, revealCursorOnKeyboard } from "./floating-bars";
 import { ButtonOnlyBulletList, ButtonOnlyOrderedList } from "./list-extension";
 import EditorFind, { FindHighlights } from "./EditorFind";
 import { searchLine, searchPattern } from "./search-pattern";
@@ -578,6 +579,8 @@ function RichWriter({
   bookmarksRef.current = bookmarks;
   onBookmarksRef.current = onBookmarksChange;
   const bookmarksJson = JSON.stringify(bookmarks || []);
+  // 커서를 화면 안으로 맞출 때 떠 있는 상단 바·하단 툴바 높이를 읽을 편집기 요소.
+  const editorDomRef = useRef<Element | null>(null);
   const editor = useEditor(
     {
       extensions: [
@@ -623,6 +626,9 @@ function RichWriter({
       contentType: "markdown",
       editable,
       editorProps: {
+        // 커서가 떠 있는 상단 바·하단 툴바 밑으로 들어가면 바 위로 오도록 스크롤한다.
+        scrollThreshold: proseMirrorInsets(() => editorDomRef.current, 0),
+        scrollMargin: proseMirrorInsets(() => editorDomRef.current, 5),
         clipboardTextParser: manualLineBreak ? parseManualClipboardText : parseAutomaticClipboardText,
         clipboardTextSerializer: manualLineBreak ? undefined : automaticClipboardTextSerializer(copyWithBlankLines),
         transformPasted: manualLineBreak ? undefined : normalizeAutomaticHtmlPaste,
@@ -744,6 +750,15 @@ function RichWriter({
     },
     [id, tables, links, hasImages],
   );
+  // 키보드가 올라와 화면이 줄어들면 커서가 키보드·하단 툴바에 가리지 않게 다시 맞춘다.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editorDomRef.current = editor.view.dom;
+    return revealCursorOnKeyboard(
+      () => !editor.isDestroyed && editor.view.hasFocus(),
+      () => editor.view.dispatch(editor.state.tr.scrollIntoView().setMeta("addToHistory", false)),
+    );
+  }, [editor]);
   // 이 원고를 인용한 메모 목록이 바뀌면 메모 표시를 다시 단다.
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;

@@ -36,8 +36,15 @@ import {
 import { noteMarks, setNotes } from "./notes";
 import { markEpisodeEditorShown } from "./preference";
 import { deleteBackward, deleteForward, insertParagraph, insertPlainText, typingAssist, type TypingContext } from "./typing";
+import { floatingBarInsets, revealCursorOnKeyboard } from "../floating-bars";
 
 const externalChange = Annotation.define<boolean>();
+
+// 원고 위에 떠 있는 상단 바·하단 툴바에 커서가 가리지 않게, 커서를 화면 안으로 맞출 때 바 높이만큼 여백을 더한다.
+const floatingBarMargins = EditorView.scrollMargins.of((view) => {
+  const { top, bottom } = floatingBarInsets(view.dom);
+  return top || bottom ? { top, bottom } : null;
+});
 
 export type EpisodeEditorProps = {
   id: string;
@@ -252,6 +259,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
             ...defaultKeymap,
           ]),
           EditorView.lineWrapping,
+          floatingBarMargins,
           placeholder("이곳에서 이야기를 시작해 보세요."),
           noteMarks((notes, event) => latest.current.onOpenNotes?.(notes, { x: event.clientX, y: event.clientY })),
           bookmarks(() => flags.current.annotationsEnabled && !!latest.current.onBookmarksChange),
@@ -334,8 +342,14 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     // 글꼴을 늦게 불러오면 줄 높이가 달라지므로 다시 잰다.
     const remeasure = () => view.requestMeasure();
     document.fonts?.addEventListener?.("loadingdone", remeasure);
+    // 키보드가 올라와 화면이 줄어들면 커서가 키보드·하단 툴바에 가리지 않게 다시 맞춘다(툴바 여백은 floatingBarMargins).
+    const stopKeyboardWatch = revealCursorOnKeyboard(
+      () => view.hasFocus,
+      () => view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) }),
+    );
     return () => {
       document.fonts?.removeEventListener?.("loadingdone", remeasure);
+      stopKeyboardWatch();
       clearTimeout(flashTimer.current);
       viewRef.current = null;
       view.destroy();
