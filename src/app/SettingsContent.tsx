@@ -270,7 +270,7 @@ export default function SettingsContent({
                 checked={prefs.hideCovers === true}
                 onChange={(checked) => savePrefs({ hideCovers: checked }).catch(report)}
               />
-              <GlassSettings prefs={prefs} savePrefs={savePrefs} report={report} />
+              <GlassSettings mobile={isMobile} prefs={prefs} savePrefs={savePrefs} report={report} />
               <SettingsToggle
                 label="새 집필 편집기"
                 description="회차 원고를 더 가벼운 편집기로 엽니다. 끄면 기존 편집기로 엽니다. 메모·플롯과, 표·링크·체크리스트처럼 새 편집기가 다루지 않는 서식이 든 회차는 켜 두어도 기존 편집기로 열립니다."

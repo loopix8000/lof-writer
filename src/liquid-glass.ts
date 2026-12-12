@@ -24,6 +24,12 @@ export interface LiquidGlassOptions {
 /** 집필 화면의 도구 막대·더보기 메뉴에 쓰는 값. 색수차는 가볍게 하려고 끈다. */
 export const WRITER_GLASS: LiquidGlassOptions = { scale: 20, aberration: 0, bezel: 8, blur: 2.2 };
 
+/**
+ * 리퀴드 글라스를 처음에 켤지. 모바일 기기에서만 켜고, PC는 꺼 둔다(설정에서 켤 수 있다).
+ * 창 폭으로 정하는 모바일 화면 여부와 달리 기기 종류로 정해, 좁은 PC 창에서도 PC 기본값을 쓴다.
+ */
+export const DEFAULT_GLASS_ON = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
 /** 유리 배경의 불투명도(%) 기본값과 범위. 높을수록 뒤 원고가 덜 비친다. */
 export const DEFAULT_GLASS_OPACITY = 65;
 export const GLASS_OPACITY_MIN = 20;

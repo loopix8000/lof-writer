@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { GLASS_OPACITY_MAX, GLASS_OPACITY_MIN, applyGlassOpacity, glassOpacity } from "../liquid-glass";
 import SettingsToggle from "./SettingsToggle";
 
-/** 집필 화면 리퀴드 글라스의 켜기/끄기와 유리 불투명도. 설정 목록(.settings-toggles) 안에 넣는다. */
-export default function GlassSettings({ prefs, savePrefs, report }: {
+/**
+ * 집필 화면 리퀴드 글라스의 켜기/끄기와 유리 불투명도. 설정 목록(.settings-toggles) 안에 넣는다.
+ * mobile은 모바일 화면(좁은 PC 창 포함)인지다. PC 화면에서는 모바일 화면에만 있는 상단 바 옵션을 숨긴다.
+ */
+export default function GlassSettings({ mobile, prefs, savePrefs, report }: {
+  mobile: boolean;
   prefs: Record<string, any>;
   savePrefs: (patch: Record<string, any>) => Promise<void>;
   report: (error: unknown) => void;
@@ -41,11 +45,13 @@ export default function GlassSettings({ prefs, savePrefs, report }: {
     <>
       <SettingsToggle
         label="리퀴드 글라스"
-        description="집필 화면의 도구 막대, 더보기 메뉴, 찾기 창 뒤로 원고가 유리처럼 굴절되어 비칩니다."
+        description={mobile
+          ? "집필 화면의 하단 툴바, 더보기 메뉴, 찾기 창 뒤로 원고가 유리처럼 굴절되어 비칩니다."
+          : "집필 화면의 서식 막대와 찾기 창 뒤로 원고가 유리처럼 굴절되어 비칩니다."}
         checked={enabled}
         onChange={(checked) => savePrefs({ liquidGlass: checked }).catch(report)}
       />
-      {enabled && (
+      {enabled && mobile && (
         <SettingsToggle
           label="상단 바에도 적용"
           description="모바일 집필 화면 위쪽에 떠 있는 서랍 버튼, 제목, 글자 수에도 유리 효과를 겁니다."

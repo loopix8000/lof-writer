@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { DEFAULT_EDITOR_STYLE } from "../../core/typesetting.mjs";
 import { call, type Kind } from "../types";
 import { prepareEditorFonts } from "../font-loader";
-import { DEFAULT_GLASS_OPACITY } from "../liquid-glass";
+import { DEFAULT_GLASS_ON, DEFAULT_GLASS_OPACITY } from "../liquid-glass";
 
 export function usePreferences() {
   const [prefs, setPrefs] = useState<Record<string, any>>({
@@ -13,7 +13,7 @@ export function usePreferences() {
     copyWithBlankLines: false,
     hideCovers: false,
     episodeEditorBeta: true,
-    liquidGlass: true,
+    liquidGlass: DEFAULT_GLASS_ON,
     liquidGlassTopbar: false,
     liquidGlassOpacity: DEFAULT_GLASS_OPACITY,
     libraryProjectOpenTarget: "workspace",
