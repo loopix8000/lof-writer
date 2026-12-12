@@ -1633,6 +1633,12 @@ body.sidebar-resizing * {
   padding: 0 28px 40px;
   scrollbar-gutter: stable;
 }
+/* PC: 입력 중인 줄이 창 바닥에 붙지 않게 아래에 여유를 두고, 위로 올라갈 때는 위에 붙는 서식 막대에 가리지 않게 한다.
+   두 편집기가 이 값을 읽어 커서를 맞춘다(src/floating-bars.ts). 모바일 화면은 mobile.css에서 툴바 높이로 정한다. */
+.app:not(.mobile-app) .editor-scroll {
+  scroll-padding-top: 56px;
+  scroll-padding-bottom: 20vh;
+}
 /* The manuscript grows to fill the scroll area, so an empty document fits
    without a scrollbar while blank space below the text still focuses the editor. */
 .manuscript {

@@ -1,12 +1,13 @@
 /*
- * 원고 위에 떠 있는 상단 바·하단 툴바에 커서가 가리지 않게 하는 처리. 새 집필 편집기(CodeMirror)와
+ * 커서를 화면 안으로 맞출 때 원고 스크롤 상자 위아래에 둘 여백. 모바일에서는 떠 있는 상단 바·하단 툴바에,
+ * PC에서는 위에 붙는 서식 막대에 커서가 가리지 않고 창 바닥에 붙지 않게 한다. 새 집필 편집기(CodeMirror)와
  * 서식 편집기(ProseMirror)가 함께 쓴다.
  *
- * 툴바 높이는 원고 스크롤 상자(.editor-scroll)의 scroll-padding으로 mobile.css 한 곳에서만 정한다.
+ * 여백은 원고 스크롤 상자(.editor-scroll)의 scroll-padding으로 CSS에서만 정한다(모바일은 mobile.css, PC는 style.css).
  * 두 편집기 모두 커서를 화면 안으로 맞출 때 CSS scroll-padding을 스스로 읽지 않으므로 여기서 읽어 넘긴다.
  */
 
-/** 원고 스크롤 상자 위아래에 떠 있는 바의 높이(px). 떠 있는 바가 없으면 0이다. */
+/** 원고 스크롤 상자 위아래에 둘 여백(px). 정하지 않았으면 0이다. */
 export function floatingBarInsets(dom: Element | null | undefined) {
   const scroller = dom?.closest<HTMLElement>(".editor-scroll");
   if (!scroller) return { top: 0, bottom: 0 };
