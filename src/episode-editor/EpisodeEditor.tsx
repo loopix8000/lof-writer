@@ -32,14 +32,22 @@ import {
 import { episodeDecorations, markup, taskLists, toggleTaskChecked } from "./decorations";
 import { findHandle, findHighlights, revealMatch } from "./find";
 import {
-  deleteImage, imageFiles, images, insertImage, saveImageFiles, selectedImage, setImageWidth, type EditorImage, type ImageSource,
+  deleteImage, imageFiles, images, insertImage as insertImageBlock, saveImageFiles, selectedImage, setImageWidth, type EditorImage, type ImageSource,
 } from "./images";
 import { noteMarks, setNotes } from "./notes";
-import { insertTable, moveCell } from "./tables";
+import { activeTable, insertTable, leaveTable, moveCell, tableEditing } from "./tables";
+import { useTableTools } from "./TableTools";
 import { deleteBackward, deleteForward, insertParagraph, insertPlainText, typingAssist, type TypingContext } from "./typing";
 import { floatingBarInsets, revealCursorOnKeyboard } from "../floating-bars";
 
 const externalChange = Annotation.define<boolean>();
+
+// 그림은 독립된 문단이므로 표의 행 사이에 끼어들지 않게 한다.
+function insertImage(view: EditorView, image: EditorImage, at = view.state.selection.main.head) {
+  const { state } = view;
+  const table = activeTable(state, Math.min(at, state.doc.length));
+  insertImageBlock(view, image, table ? state.doc.line(table.last).to : at);
+}
 
 // 원고 위에 떠 있는 상단 바·하단 툴바에 커서가 가리지 않게, 커서를 화면 안으로 맞출 때 바 높이만큼 여백을 더한다.
 const floatingBarMargins = EditorView.scrollMargins.of((view) => {
@@ -115,6 +123,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
   latest.current = props;
   const editable = !readOnly && !inactive;
   const tasks = !!props.tables;
+  const { report: reportTable, controls: tableControls } = useTableTools(tasks && editable && visible);
   const annotationsEnabled = !inactive && visible && (!readOnly || allowReadOnlyAnnotations);
   const flags = useRef({ editable, inactive, visible, annotationsEnabled });
   flags.current = { editable, inactive, visible, annotationsEnabled };
@@ -263,7 +272,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
             { key: "Mod-Shift-7", run: block("ordered") },
             ...(tasks ? [
               { key: "Mod-Shift-9", run: block("task") },
-              { key: "Mod-Enter", run: toggleTaskChecked },
+              { key: "Mod-Enter", run: (view: EditorView) => leaveTable(view) || toggleTaskChecked(view) },
               { key: "Tab", run: moveCell(1), shift: moveCell(-1) },
             ] : []),
             ...historyKeymap,
@@ -276,6 +285,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
           bookmarks(() => flags.current.annotationsEnabled && !!latest.current.onBookmarksChange),
           episodeDecorations(),
           taskLists.of(tasks),
+          ...(tasks ? tableEditing : []),
           findHighlights,
           images((src) => latest.current.images?.resolve(src) ?? Promise.resolve(null)),
           typingAssist(typing.current),
@@ -332,6 +342,8 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
               contextSync.current?.();
             }
             if (update.docChanged || update.selectionSet || update.geometryChanged) reportImageTool(update.view);
+            if (tasks && (update.docChanged || update.selectionSet || update.geometryChanged || update.viewportChanged))
+              reportTable(update.view);
             if (update.docChanged && flags.current.editable && !external) {
               const body = serialize(update.state);
               lastBody.current = body;
@@ -400,6 +412,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     if (visible) {
       view.requestMeasure();
       reportCursorLine(view.state);
+      if (tasks) reportTable(view);
     }
     if (!visible || inactive) setMenu(null);
   }, [editable, inactive, visible]);
@@ -461,7 +474,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     bulletList: (view) => toggleBlock(view, "bullet"),
     orderedList: (view) => toggleBlock(view, "ordered"),
     taskList: (view) => toggleBlock(view, "task"),
-    table: (view) => props.tables && insertTable(view),
+    table: (view) => props.tables && insertTable(view, preserveMarkdown.current),
     comment: toggleSourceJsdocComment,
     toggleLineBreak: () => changeLineBreak(!latest.current.manualLineBreak),
   };
@@ -735,7 +748,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     { label: "글머리 목록", icon: List, command: "bulletList", active: active.bullet },
     { label: "번호 목록", icon: ListOrdered, command: "orderedList", active: active.ordered },
     ...(tasks ? [{ label: "체크리스트 (Ctrl+Shift+9)", icon: ListTodo, command: "taskList", active: active.task }] : []),
-    ...(props.tables ? [{ label: "표 삽입", icon: Table2, command: "table" }] : []),
+    ...(props.tables && !readOnly ? [{ label: "표 삽입", icon: Table2, command: "table" }] : []),
     { label: "장면 구분", icon: Minus, command: "divider" },
     { label: "주석 (Ctrl+/)", icon: MessageSquareCode, command: "comment", active: active.comment },
   ];
@@ -753,7 +766,9 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
           </>
         )}
         {tools.map((tool) => (
-          <button key={tool.label} type="button" aria-label={tool.label} title={tool.label}
+          <button key={tool.label} type="button" aria-label={tool.label}
+            title={tool.command === "table" ? "표 삽입 (3행 × 3열)" : tool.label}
+            disabled={tool.command === "table" && !!tableControls}
             aria-pressed={tool.active}
             className={tool.active ? "active" : ""}
             onMouseDown={(event) => event.preventDefault()} onClick={() => run(tool.command)}>
@@ -795,6 +810,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
         onContextMenu={openMenu}
       >
         <div ref={host} className="episode-host" />
+        {tableControls}
         {imageTool && editable && visible && !inactive && (
           <div className="table-tools image-tools episode-image-tools" role="toolbar" aria-label="이미지 편집"
             style={{ top: imageTool.top, left: imageTool.left }}>

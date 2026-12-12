@@ -4,6 +4,7 @@ import { commentOpenAfter, escapeEditText } from "../../core/episode-text.mjs";
 import { commentBackspace, commentPairEnter, pairedBackspace, smartClosingEnter, typingPlan } from "../../core/typing.mjs";
 import { commentOpenBefore, inCodeBlock, markup, taskLists } from "./decorations";
 import { parseLine } from "./commands";
+import { insertCellText, normalizeTableLines, tableEnter } from "./tables";
 
 export type TypingContext = {
   options: () => Record<string, any>;
@@ -30,12 +31,18 @@ function around(view: EditorView, from: number, to: number, context: TypingConte
 export function insertPlainText(view: EditorView, text: string, manual: boolean, from = view.state.selection.main.from, to = view.state.selection.main.to) {
   const { state } = view;
   if (state.readOnly) return false;
+  if (insertCellText(view, from, to, text, true)) return true;
   const lines = text.split(/\r\n?|\n/);
-  const kept = manual ? lines : lines.filter((line, index) => line.trim() !== "" || index === 0 || index === lines.length - 1);
   const line = state.doc.lineAt(from), parsed = parseLine(state, line);
   const atStart = from === line.from && parsed.prefix === 0;
-  const tasks = state.facet(taskLists);
-  let insert = inCodeBlock(state, from) ? lines.join("\n") : kept.map((item, index) => {
+  const code = inCodeBlock(state, from), tasks = state.facet(taskLists);
+  const tables = tasks && !code && text.includes("|") ? normalizeTableLines(lines) : null;
+  const kept = manual || code ? lines : lines.filter((item, index) =>
+    item.trim() !== "" || index === 0 || index === lines.length - 1 ||
+    (tables && lines[index - 1].startsWith("|") && lines[index + 1].startsWith("|")));
+  if (tables?.startsWithTable && from > line.from && parsed.kind !== "hr" && parsed.kind !== "image") kept.unshift("");
+  if (tables?.endsWithTable) kept.push("");
+  let insert = code ? lines.join("\n") : kept.map((item, index) => {
     const start = index > 0 || atStart;
     if (tasks && start && /^\|.*\|\s*$/.test(item)) return item;
     const task = tasks && start && /^[-+*][ \t]+\[([ xX])\](?:[ \t]|$)/.exec(item);
@@ -76,6 +83,7 @@ function keepListMarkerAsText(view: EditorView, at: NonNullable<ReturnType<typeo
 
 function handleInput(view: EditorView, from: number, to: number, text: string, context: TypingContext) {
   if (view.composing || view.state.readOnly || inCodeBlock(view.state, from)) return false;
+  if (/[\\|]/.test(text) && insertCellText(view, from, to, text)) return true;
   // 키보드 클립보드의 여러 줄 입력도 붙여 넣기와 같은 문단으로 넣는다.
   if (/[\r\n]/.test(text)) return insertPlainText(view, text, context.manualLineBreak(), from, to);
   const { state } = view, line = state.doc.lineAt(from), kind = parseLine(state, line).kind;
@@ -137,6 +145,7 @@ export const insertParagraph = (context: TypingContext) => (view: EditorView) =>
   const { state } = view;
   if (state.readOnly) return false;
   const { from, to } = state.selection.main;
+  if (tableEnter(view)) return true;
   if (inCodeBlock(state, from)) {
     view.dispatch({ ...state.replaceSelection("\n"), userEvent: "input", scrollIntoView: true });
     return true;

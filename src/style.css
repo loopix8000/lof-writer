@@ -2015,7 +2015,8 @@ body.sidebar-resizing * {
   background: var(--soft);
   font-weight: 600;
 }
-.tiptap :is(td, th)[data-table-highlight] {
+.tiptap :is(td, th)[data-table-highlight],
+.episode-editor .ep-cell[data-table-highlight] {
   background: color-mix(in srgb, var(--accent) 12%, var(--surface)) !important;
 }
 /* 노션 스타일 표 편집 컨트롤 (행·열 핸들 + 하단·우측 추가 바 + 팝오버 메뉴) */
@@ -2114,6 +2115,8 @@ body.sidebar-resizing * {
   position: fixed;
   z-index: 1200;
   min-width: 176px;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   padding: 5px;
   border-radius: 10px;
   border: 1px solid var(--border, var(--line));
@@ -7155,26 +7158,31 @@ input.property-text {
 .episode-editor .ep-link { color: var(--accent); text-decoration: underline; cursor: pointer; }
 .episode-editor .cm-line.ep-code { text-indent: 0; padding-bottom: 0; font-family: monospace; background: var(--sidebar); }
 .episode-editor .cm-line.ep-row {
+  display: flex;
   padding-bottom: 0;
   text-indent: 0;
   text-align: left;
-  background: var(--border);
 }
+.episode-editor .cm-content[contenteditable="true"] .ep-row { width: calc(100% - 22px); }
+.episode-editor .ep-row.ep-header { padding-top: 1.1em; }
+.episode-editor .ep-row.ep-last { padding-bottom: max(22px, 1.6em); }
 .episode-editor .ep-cell {
-  display: inline-block;
-  vertical-align: top;
-  width: calc(100% / var(--ep-columns));
-  min-height: 1lh;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: calc(1lh + 0.9em);
   box-sizing: border-box;
-  border: 1px solid var(--border);
-  padding: 2px 4px;
+  border: 1px solid var(--border-hover);
+  border-right: 0;
+  border-top: 0;
+  padding: 0.45em min(0.65em, 1%);
+  white-space: pre-wrap;
   background: var(--surface);
   overflow-wrap: anywhere;
 }
-.episode-editor .ep-header .ep-cell { background: var(--sidebar); font-weight: bold; }
+.episode-editor .ep-cell:not(:has(~ .ep-cell)) { border-right: 1px solid var(--border-hover); }
+.episode-editor .ep-header .ep-cell { border-top: 1px solid var(--border-hover); background: var(--soft); font-weight: 600; }
 .episode-editor .ep-pipe { font-size: 0; letter-spacing: 0; }
-.episode-editor .cm-line.ep-separator { font-size: 2px; line-height: 1; color: var(--border); }
-.episode-editor .ep-separator .ep-cell { min-height: 0; padding: 0; background: transparent; }
+.episode-editor .cm-line.ep-separator { height: 1px; overflow: hidden; font-size: 0; pointer-events: none; }
 .episode-editor .jsdoc-comment { color: var(--comment-text, #6a9955); }
 .episode-editor .cm-line.ep-heading {
   font-size: 1.35em;

@@ -3,7 +3,7 @@ import { isolateHistory } from "@codemirror/commands";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { commentOpenAfter, editPrefixLength, parseEditLine } from "../../core/episode-text.mjs";
 import { ImageWidget } from "./images";
-import { tableCells, tableSeparator } from "./tables";
+import { tableBounds, tableCells } from "./table-rows";
 
 const COMMENT_OPEN = "<!--";
 export const taskLists = Facet.define<boolean, boolean>({ combine: (values) => values.includes(true) });
@@ -64,8 +64,11 @@ const marks = {
   del: Decoration.mark({ class: "ep-del" }),
 };
 const comment = Decoration.mark({ class: "jsdoc-comment" });
-const cell = Decoration.mark({ class: "ep-cell" });
 const pipe = Decoration.mark({ class: "ep-pipe" });
+class CellBreak extends WidgetType {
+  toDOM() { return document.createElement("br"); }
+}
+const cellBreak = Decoration.replace({ widget: new CellBreak() });
 
 // 체크 표시 한 글자만 바꿔 커서·선택을 유지하고, 본문 입력과 별개로 실행 취소한다.
 export function toggleTaskChecked(view: EditorView, pos = view.state.selection.main.head) {
@@ -128,7 +131,7 @@ function orderedNumber(doc: Text, number: number, own: number) {
 
 function build(view: EditorView) {
   const { doc } = view.state, comments = view.state.field(markup).comments, tasks = view.state.facet(taskLists);
-  const decorations: Range<Decoration>[] = [], atomic: Range<Decoration>[] = [];
+  const decorations: Range<Decoration>[] = [], atomic: Range<Decoration>[] = [], columns: Range<Decoration>[] = [];
   let done = 0;
   for (const range of view.visibleRanges) {
     let line = doc.lineAt(range.from);
@@ -147,16 +150,38 @@ function build(view: EditorView) {
           atomic.push(item);
         };
         let className = "", attributes: Record<string, string> | undefined;
-        const cells = tasks && !open ? tableCells(line.text) : [];
-        if (cells.length && (before.startsWith("|") || after.startsWith("|"))) {
+        const table = tasks && !open ? tableBounds(doc, line) : null;
+        if (table) {
+          const offset = line.number - table.first;
           className = "ep-row";
-          if (tableSeparator(line.text)) className += " ep-separator";
-          else if (tableSeparator(after)) className += " ep-header";
-          attributes = { style: `--ep-columns:${cells.length}` };
-          decorations.push(pipe.range(line.from, line.from + 1));
-          for (const { from, to } of cells) {
-            if (to > from) decorations.push(cell.range(line.from + from, line.from + to));
-            decorations.push(pipe.range(line.from + to, line.from + to + 1));
+          if (offset === 0) className += " ep-header";
+          if (line.number === table.last) className += " ep-last";
+          if (offset === 1) {
+            className += " ep-separator";
+            atomic.push(pipe.range(line.from, line.to));
+          } else {
+            attributes = {
+              "data-table-start": String(table.first),
+              "data-table-row": String(Math.max(0, offset - 1)),
+            };
+            // 첫 구분자까지 셀에 포함해 내용이 없는 ||도 클릭할 수 있게 한다.
+            for (const [col, { from, to }] of tableCells(line.text).entries()) {
+              const cell = Decoration.mark({ class: "ep-cell", attributes: {
+                "data-table-col": String(col), style: "text-align:" + table.align[col],
+              } });
+              columns.push(cell.range(line.from + from - 1, line.from + to));
+              decorations.push(pipe.range(line.from + from - 1, line.from + from));
+            }
+            decorations.push(pipe.range(line.from + line.text.trimEnd().length - 1, line.to));
+            for (const match of line.text.matchAll(/<br\s*\/?>|\\[\\|]/gi)) {
+              const at = match.index!;
+              if (match[0][0] === "<") hide(at, at + match[0].length, cellBreak);
+              else {
+                // 역슬래시와 뒤의 글자를 하나로 이동·삭제한다. \\는 일반 서식 처리에서 숨긴다.
+                if (match[0][1] === "|") decorations.push(hidden.range(line.from + at, line.from + at + 1));
+                atomic.push(pipe.range(line.from + at, line.from + at + 2));
+              }
+            }
           }
         }
         if (parsed.kind === "heading") className = `ep-heading ep-h${parsed.level}`;
@@ -205,7 +230,7 @@ function build(view: EditorView) {
       line = doc.line(line.number + 1);
     }
   }
-  return { decorations: Decoration.set(decorations, true), atomic: Decoration.set(atomic, true) };
+  return { decorations: Decoration.set(decorations, true), atomic: Decoration.set(atomic, true), columns: Decoration.set(columns, true) };
 }
 
 export const refreshDecorations = StateEffect.define<null>();
@@ -215,10 +240,11 @@ const plugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
     atomic: DecorationSet;
+    columns: DecorationSet;
     stale = false;
     destroyed = false;
     constructor(view: EditorView) {
-      ({ decorations: this.decorations, atomic: this.atomic } = build(view));
+      ({ decorations: this.decorations, atomic: this.atomic, columns: this.columns } = build(view));
     }
     update(update: ViewUpdate) {
       const refreshed = update.transactions.some((tr) => tr.effects.some((effect) => effect.is(refreshDecorations)));
@@ -228,11 +254,12 @@ const plugin = ViewPlugin.fromClass(
         if (update.docChanged) {
           this.decorations = this.decorations.map(update.changes);
           this.atomic = this.atomic.map(update.changes);
+          this.columns = this.columns.map(update.changes);
           this.stale = true;
         }
         if (this.stale) return;
       }
-      ({ decorations: this.decorations, atomic: this.atomic } = build(update.view));
+      ({ decorations: this.decorations, atomic: this.atomic, columns: this.columns } = build(update.view));
       this.stale = false;
     }
     destroy() {
@@ -274,6 +301,8 @@ export function episodeDecorations(): Extension {
   return [
     markup,
     plugin,
+    // 검색 강조나 굵게 표시가 셀을 여러 칸으로 쪼개지 않게 가장 바깥에 둔다.
+    EditorView.outerDecorations.of((view) => view.plugin(plugin)?.columns ?? Decoration.none),
     EditorView.atomicRanges.of((view) => view.plugin(plugin)?.atomic ?? Decoration.none),
     cursorAfterPrefix,
   ];

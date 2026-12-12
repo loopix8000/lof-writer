@@ -416,6 +416,8 @@ export function toEditText(body, manualLineBreak = false) {
     } else if (/^(?:&nbsp;|\u00A0)[ \t]*$/.test(group[0]) && group.length === 1) {
       items.push({ kind: "empty" });
     } else if (group.length > 1 && tableStart(group[0] + "\n" + group[1]) === 0 && group.every(isTableRow)) {
+      // 별개의 표 두 개가 편집용 문단 변환에서 하나로 합쳐지지 않게 한다.
+      if (out.length && isTableRow(out[out.length - 1])) out.push("");
       for (const row of group) out.push(row);
       last = null;
     } else if (group.every((line) => line.startsWith(">"))) {

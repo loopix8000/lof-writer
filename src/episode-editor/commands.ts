@@ -3,7 +3,8 @@ import type { EditorView } from "@codemirror/view";
 import { parseEditLine } from "../../core/episode-text.mjs";
 import { enclosingSourceComment } from "../comment-commands";
 import { commentOpenBefore, inCodeBlock, markup, taskLists } from "./decorations";
-import { tableCells } from "./tables";
+import { tableCells } from "./table-rows";
+import { activeTable } from "./tables";
 
 export type MarkType = "strong" | "em" | "del";
 export type BlockType = "heading" | "quote" | "bullet" | "ordered" | "task";
@@ -54,15 +55,20 @@ export function toggleMark(view: EditorView, type: MarkType) {
   for (const line of selectedLines(state)) {
     const parsed = parseLine(state, line);
     if (parsed.kind === "hr" || parsed.kind === "image") continue;
-    let from = Math.max(selection.from - line.from, parsed.prefix), to = Math.min(selection.to - line.from, line.length);
-    while (from < to && /\s/.test(line.text[from])) from++;
-    while (to > from && /\s/.test(line.text[to - 1])) to--;
-    if (from >= to) continue;
+    const table = activeTable(state, line.from);
+    if (table && line.number === table.first + 1) continue;
+    const ranges = table ? tableCells(line.text) : [{ from: parsed.prefix, to: line.length }];
     const spans = parsed.spans.filter((item) => item.type === type);
-    segments.push({
-      line, from, to, spans,
-      covered: spans.find((item) => item.from - open.length <= from && to <= item.to + close.length),
-    });
+    for (const range of ranges) {
+      let from = Math.max(selection.from - line.from, range.from), to = Math.min(selection.to - line.from, range.to);
+      while (from < to && /\s/.test(line.text[from])) from++;
+      while (to > from && /\s/.test(line.text[to - 1])) to--;
+      if (from >= to) continue;
+      segments.push({
+        line, from, to, spans,
+        covered: spans.find((item) => item.from - open.length <= from && to <= item.to + close.length),
+      });
+    }
   }
   if (!segments.length) return false;
   const remove = segments.every((segment) => segment.covered);
@@ -120,7 +126,9 @@ export function toggleBlock(view: EditorView, type: BlockType) {
 export function insertDivider(view: EditorView) {
   const { state } = view;
   if (state.readOnly) return false;
-  const line = state.doc.lineAt(state.selection.main.head);
+  const current = state.doc.lineAt(state.selection.main.head);
+  const table = activeTable(state, current.from);
+  const line = table ? state.doc.line(table.last) : current;
   if (line.length === 0) {
     view.dispatch({ changes: { from: line.from, insert: "---\n" }, selection: { anchor: line.from + 4 }, scrollIntoView: true, userEvent: "input" });
   } else {
@@ -146,9 +154,10 @@ export function convertBlankLines(view: EditorView, toManual: boolean) {
       if (previous) blanks++;
       continue;
     }
-    if (previous && !inCodeBlock(view.state, line.from) &&
-        !(blanks === 0 && tableCells(previous.text).length && tableCells(line.text).length)) {
-      const target = toManual ? blanks * 2 + 1 : Math.floor(blanks / 2);
+    if (previous && !inCodeBlock(view.state, line.from)) {
+      const betweenRows = tableCells(previous.text).length && tableCells(line.text).length;
+      if (betweenRows && !blanks) { previous = line; continue; }
+      const target = toManual ? blanks * 2 + 1 : Math.max(betweenRows ? 1 : 0, Math.floor(blanks / 2));
       if (target !== blanks) changes.push({ from: previous.to, to: line.from, insert: "\n".repeat(target + 1) });
     }
     previous = line;

@@ -2,6 +2,7 @@ import type { EditorState, Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { parseLine } from "./commands";
 import { insertPlainText } from "./typing";
+import { activeTable } from "./tables";
 
 export type ClipboardContext = {
   manualLineBreak: () => boolean;
@@ -17,6 +18,13 @@ export function selectionText(state: EditorState, from: number, to: number, cont
   for (let n = first; n <= last; n++) {
     const line = state.doc.line(n), parsed = parseLine(state, line);
     const a = Math.max(from, line.from) - line.from, b = Math.min(to, line.to) - line.from;
+    // 표 전체는 서식과 구분 행을 보존하고 문단 사이 빈 줄 옵션을 적용하지 않는다.
+    const table = line.text.startsWith("|") ? activeTable(state, line.from) : null;
+    if (table && n === table.first && a === 0 && to >= state.doc.line(table.last).to) {
+      out.push(state.sliceDoc(line.from, state.doc.line(table.last).to));
+      n = table.last;
+      continue;
+    }
     if (parsed.kind === "hr") {
       out.push(b > a ? context.dividerText() : "");
       continue;
@@ -34,7 +42,8 @@ export function selectionText(state: EditorState, from: number, to: number, cont
       text += line.text.slice(at, Math.max(at, hide.from));
       at = Math.min(b, hide.to);
     }
-    out.push(text + line.text.slice(at, Math.max(at, b)));
+    text += line.text.slice(at, Math.max(at, b));
+    out.push(table && first === last ? text.replace(/\\\|/g, "|").replace(/<br\s*\/?>/gi, "\n") : text);
   }
   return out.join(separator);
 }

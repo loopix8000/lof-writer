@@ -1,24 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { type Editor, useEditorState } from "@tiptap/react";
 import { type Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
-import {
-  ArrowDown,
-  ArrowDownToLine,
-  ArrowLeft,
-  ArrowLeftToLine,
-  ArrowRight,
-  ArrowRightToLine,
-  ArrowUp,
-  ArrowUpToLine,
-  Copy,
-  Eraser,
-  GripHorizontal,
-  GripVertical,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import TableOverlay, { type LayoutMetrics, type TableAxis, type TableAction } from "./TableOverlay";
 
 type ActiveTableInfo = {
   tablePos: number;
@@ -83,17 +67,6 @@ function dispatchTableReplacement(
   view.focus();
 }
 
-type LayoutMetrics = {
-  tableTop: number;
-  tableLeft: number;
-  tableWidth: number;
-  tableHeight: number;
-  cellTop: number;
-  cellLeft: number;
-  cellWidth: number;
-  cellHeight: number;
-};
-
 export default function TableControls({
   editor,
   active,
@@ -101,13 +74,7 @@ export default function TableControls({
   editor: Editor;
   active: boolean;
 }) {
-  const [openMenu, setOpenMenu] = useState<"row" | "col" | null>(null);
-  const [menuPos, setMenuPos] = useState<{ left: number; top: number }>({ left: 12, top: 12 });
   const [metrics, setMetrics] = useState<LayoutMetrics | null>(null);
-  const rowBtnRef = useRef<HTMLButtonElement>(null);
-  const colBtnRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
   const selectionKey = useEditorState({
     editor,
     selector: ({ editor: ed }) => {
@@ -152,7 +119,6 @@ export default function TableControls({
 
   // 셀 위치가 바뀌면 열려 있던 행/열 메뉴를 닫고 좌표를 갱신한다.
   useLayoutEffect(() => {
-    setOpenMenu(null);
     updateMetrics();
   }, [selectionKey, updateMetrics]);
 
@@ -169,103 +135,6 @@ export default function TableControls({
       editor.off("transaction", onUpdate);
     };
   }, [editor, selectionKey, updateMetrics]);
-
-  // 행 또는 열 메뉴가 열려 있을 때 해당 행/열의 셀들을 하이라이트한다.
-  useEffect(() => {
-    if (!openMenu || !info) return;
-    const { $from } = editor.state.selection;
-    const domAt = editor.view.domAtPos($from.pos);
-    const baseEl = domAt.node instanceof Element ? domAt.node : domAt.node.parentElement;
-    const tableEl = baseEl?.closest<HTMLTableElement>("table");
-    if (!tableEl) return;
-
-    const highlighted: HTMLElement[] = [];
-    if (openMenu === "row") {
-      const row = tableEl.rows[info.rowIndex];
-      if (row) {
-        for (const cell of Array.from(row.cells)) {
-          cell.setAttribute("data-table-highlight", "row");
-          highlighted.push(cell);
-        }
-      }
-    } else if (openMenu === "col") {
-      for (const row of Array.from(tableEl.rows)) {
-        const cell = row.cells[info.colIndex];
-        if (cell) {
-          cell.setAttribute("data-table-highlight", "col");
-          highlighted.push(cell);
-        }
-      }
-    }
-    return () => {
-      for (const cell of highlighted) {
-        cell.removeAttribute("data-table-highlight");
-      }
-    };
-  }, [editor, openMenu, info?.tablePos, info?.rowIndex, info?.colIndex]);
-
-  // 팝오버 메뉴 좌표 계산 및 바깥 클릭/Escape 닫기
-  useLayoutEffect(() => {
-    if (!openMenu) return;
-    const updateMenuPos = () => {
-      const anchor = openMenu === "row" ? rowBtnRef.current : colBtnRef.current;
-      const menu = menuRef.current;
-      if (!anchor || !menu) return;
-      const aRect = anchor.getBoundingClientRect();
-      const mRect = menu.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-
-      let left = openMenu === "row" ? aRect.right + 6 : aRect.left + aRect.width / 2 - mRect.width / 2;
-      let top = openMenu === "row" ? aRect.top : aRect.bottom + 6;
-
-      if (openMenu === "row" && left + mRect.width > vw - 8) {
-        left = aRect.left - mRect.width - 6;
-      }
-      if (top + mRect.height > vh - 8 && aRect.top - mRect.height - 6 >= 8) {
-        top = openMenu === "row" ? vh - mRect.height - 8 : aRect.top - mRect.height - 6;
-      }
-      left = Math.max(8, Math.min(left, vw - mRect.width - 8));
-      top = Math.max(8, Math.min(top, vh - mRect.height - 8));
-      setMenuPos({ left, top });
-    };
-    updateMenuPos();
-    window.addEventListener("resize", updateMenuPos);
-    window.addEventListener("scroll", updateMenuPos, true);
-    return () => {
-      window.removeEventListener("resize", updateMenuPos);
-      window.removeEventListener("scroll", updateMenuPos, true);
-    };
-  }, [openMenu]);
-
-  useEffect(() => {
-    if (!openMenu) return;
-    const onPointerDown = (e: Event) => {
-      const target = e.target as Node | null;
-      if (!target) return;
-      if (
-        menuRef.current?.contains(target) ||
-        rowBtnRef.current?.contains(target) ||
-        colBtnRef.current?.contains(target)
-      ) {
-        return;
-      }
-      setOpenMenu(null);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        setOpenMenu(null);
-      }
-    };
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [openMenu]);
 
   const containerEl = editor.view.dom.parentElement;
   if (!active || !info || !metrics || !containerEl) return null;
@@ -324,7 +193,6 @@ export default function TableControls({
     });
     const nextTable = tableNode.type.create(tableNode.attrs, normalizedRows);
     dispatchTableReplacement(editor, tablePos, tableNode, nextTable, target, colIndex);
-    setOpenMenu(null);
   };
 
   // 행 복제
@@ -338,7 +206,6 @@ export default function TableControls({
     rows.splice(rowIndex + 1, 0, clonedRow);
     const nextTable = tableNode.type.create(tableNode.attrs, rows);
     dispatchTableReplacement(editor, tablePos, tableNode, nextTable, rowIndex + 1, colIndex);
-    setOpenMenu(null);
   };
 
   // 행 내용 비우기
@@ -357,7 +224,6 @@ export default function TableControls({
     });
     const nextTable = tableNode.type.create(tableNode.attrs, rows);
     dispatchTableReplacement(editor, tablePos, tableNode, nextTable, rowIndex, colIndex);
-    setOpenMenu(null);
   };
 
   // 열 이동 (왼쪽/오른쪽)
@@ -374,7 +240,6 @@ export default function TableControls({
     });
     const nextTable = tableNode.type.create(tableNode.attrs, rows);
     dispatchTableReplacement(editor, tablePos, tableNode, nextTable, rowIndex, target);
-    setOpenMenu(null);
   };
 
   // 열 복제
@@ -389,7 +254,6 @@ export default function TableControls({
     });
     const nextTable = tableNode.type.create(tableNode.attrs, rows);
     dispatchTableReplacement(editor, tablePos, tableNode, nextTable, rowIndex, colIndex + 1);
-    setOpenMenu(null);
   };
 
   // 열 내용 비우기
@@ -404,301 +268,32 @@ export default function TableControls({
     });
     const nextTable = tableNode.type.create(tableNode.attrs, rows);
     dispatchTableReplacement(editor, tablePos, tableNode, nextTable, rowIndex, colIndex);
-    setOpenMenu(null);
   };
 
-  const colCenterLeft = Math.max(
-    metrics.tableLeft + 14,
-    Math.min(metrics.cellLeft + metrics.cellWidth / 2, metrics.tableLeft + metrics.tableWidth - 14),
-  );
-  const rowCenterTop = Math.max(
-    metrics.tableTop + 14,
-    Math.min(metrics.cellTop + metrics.cellHeight / 2, metrics.tableTop + metrics.tableHeight - 14),
-  );
+  const cellsForAxis = (axis: TableAxis) => {
+    const { node } = editor.view.domAtPos(editor.state.selection.$from.pos);
+    const table = (node instanceof Element ? node : node.parentElement)?.closest("table");
+    if (!table) return [];
+    if (axis === "row") return Array.from(table.rows[rowIndex]?.cells ?? []);
+    return Array.from(table.rows).flatMap(row => row.cells[colIndex] ? [row.cells[colIndex]] : []);
+  };
 
-  return createPortal(
-    <div className="notion-table-controls" aria-label="표 편집 컨트롤">
-      {/* 상단 열 핸들 (⋯) */}
-      <button
-        ref={colBtnRef}
-        type="button"
-        className={`notion-table-handle col${openMenu === "col" ? " active" : ""}`}
-        style={{
-          top: metrics.tableTop,
-          left: colCenterLeft,
-        }}
-        aria-label={`${colIndex + 1}열 옵션 메뉴`}
-        aria-expanded={openMenu === "col"}
-        title="열 옵션 (클릭하여 열 추가·이동·삭제)"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpenMenu((prev) => (prev === "col" ? null : "col"))}
-      >
-        <GripHorizontal size={13} />
-      </button>
+  const onAction = (axis: TableAxis, action: TableAction) => {
+    const row = axis === "row";
+    switch (action) {
+      case "append": return row ? appendRowAtBottom() : appendColAtRight();
+      case "previous": return row ? moveRow(-1) : moveCol(-1);
+      case "next": return row ? moveRow(1) : moveCol(1);
+      case "duplicate": return row ? duplicateRow() : duplicateCol();
+      case "clear": return row ? clearRow() : clearCol();
+    }
+    const chain = editor.chain().focus();
+    if (action === "before") return (row ? chain.addRowBefore() : chain.addColumnBefore()).run();
+    if (action === "after") return (row ? chain.addRowAfter() : chain.addColumnAfter()).run();
+    if (action === "deleteTable" || (row ? rowCount : colCount) === 1) return chain.deleteTable().run();
+    return (row ? chain.deleteRow() : chain.deleteColumn()).run();
+  };
 
-      {/* 좌측 행 핸들 (⋮⋮) */}
-      <button
-        ref={rowBtnRef}
-        type="button"
-        className={`notion-table-handle row${openMenu === "row" ? " active" : ""}`}
-        style={{
-          top: rowCenterTop,
-          left: metrics.tableLeft,
-        }}
-        aria-label={`${rowIndex + 1}행 옵션 메뉴`}
-        aria-expanded={openMenu === "row"}
-        title="행 옵션 (클릭하여 행 추가·이동·삭제)"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpenMenu((prev) => (prev === "row" ? null : "row"))}
-      >
-        <GripVertical size={13} />
-      </button>
-
-      {/* 하단 새 행 추가 바 (+) */}
-      <button
-        type="button"
-        className="notion-table-add-bar row"
-        style={{
-          top: metrics.tableTop + metrics.tableHeight + 2,
-          left: metrics.tableLeft,
-          width: metrics.tableWidth,
-        }}
-        aria-label="아래에 새 행 추가"
-        title="아래에 새 행 추가"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={appendRowAtBottom}
-      >
-        <Plus size={13} />
-      </button>
-
-      {/* 우측 새 열 추가 바 (+) */}
-      <button
-        type="button"
-        className="notion-table-add-bar col"
-        style={{
-          top: metrics.tableTop,
-          left: metrics.tableLeft + metrics.tableWidth + 2,
-          height: metrics.tableHeight,
-        }}
-        aria-label="오른쪽에 새 열 추가"
-        title="오른쪽에 새 열 추가"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={appendColAtRight}
-      >
-        <Plus size={13} />
-      </button>
-
-      {/* 행 / 열 팝오버 메뉴 */}
-      {openMenu &&
-        createPortal(
-          <div
-            ref={menuRef}
-            className="notion-table-menu"
-            role="menu"
-            aria-label={openMenu === "row" ? "행 편집 메뉴" : "열 편집 메뉴"}
-            style={menuPos}
-            onMouseDown={(e) => e.preventDefault()}
-          >
-            <div className="notion-table-menu-header">
-              {openMenu === "row"
-                ? `${rowIndex + 1}행 ${rowIndex === 0 ? "(머리글)" : ""}`
-                : `${colIndex + 1}열`}
-            </div>
-            {openMenu === "row" ? (
-              <>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item"
-                  onClick={() => {
-                    editor.chain().focus().addRowBefore().run();
-                    setOpenMenu(null);
-                  }}
-                >
-                  <ArrowUpToLine size={15} />
-                  <span>위에 행 삽입</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item"
-                  onClick={() => {
-                    editor.chain().focus().addRowAfter().run();
-                    setOpenMenu(null);
-                  }}
-                >
-                  <ArrowDownToLine size={15} />
-                  <span>아래에 행 삽입</span>
-                </button>
-                <div className="notion-table-menu-divider" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item"
-                  disabled={rowIndex <= 0}
-                  onClick={() => moveRow(-1)}
-                >
-                  <ArrowUp size={15} />
-                  <span>위로 이동</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item"
-                  disabled={rowIndex >= rowCount - 1}
-                  onClick={() => moveRow(1)}
-                >
-                  <ArrowDown size={15} />
-                  <span>아래로 이동</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item"
-                  onClick={duplicateRow}
-                >
-                  <Copy size={15} />
-                  <span>행 복제</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item"
-                  onClick={clearRow}
-                >
-                  <Eraser size={15} />
-                  <span>내용 비우기</span>
-                </button>
-                <div className="notion-table-menu-divider" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item danger"
-                  onClick={() => {
-                    if (rowCount <= 1) {
-                      editor.chain().focus().deleteTable().run();
-                    } else {
-                      editor.chain().focus().deleteRow().run();
-                    }
-                    setOpenMenu(null);
-                  }}
-                >
-                  <Trash2 size={15} />
-                  <span>행 삭제</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item danger"
-                  onClick={() => {
-                    editor.chain().focus().deleteTable().run();
-                    setOpenMenu(null);
-                  }}
-                >
-                  <Trash2 size={15} />
-                  <span>표 전체 삭제</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item"
-                  onClick={() => {
-                    editor.chain().focus().addColumnBefore().run();
-                    setOpenMenu(null);
-                  }}
-                >
-                  <ArrowLeftToLine size={15} />
-                  <span>왼쪽에 열 삽입</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item"
-                  onClick={() => {
-                    editor.chain().focus().addColumnAfter().run();
-                    setOpenMenu(null);
-                  }}
-                >
-                  <ArrowRightToLine size={15} />
-                  <span>오른쪽에 열 삽입</span>
-                </button>
-                <div className="notion-table-menu-divider" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item"
-                  disabled={colIndex <= 0}
-                  onClick={() => moveCol(-1)}
-                >
-                  <ArrowLeft size={15} />
-                  <span>왼쪽으로 이동</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item"
-                  disabled={colIndex >= colCount - 1}
-                  onClick={() => moveCol(1)}
-                >
-                  <ArrowRight size={15} />
-                  <span>오른쪽으로 이동</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item"
-                  onClick={duplicateCol}
-                >
-                  <Copy size={15} />
-                  <span>열 복제</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item"
-                  onClick={clearCol}
-                >
-                  <Eraser size={15} />
-                  <span>내용 비우기</span>
-                </button>
-                <div className="notion-table-menu-divider" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item danger"
-                  onClick={() => {
-                    if (colCount <= 1) {
-                      editor.chain().focus().deleteTable().run();
-                    } else {
-                      editor.chain().focus().deleteColumn().run();
-                    }
-                    setOpenMenu(null);
-                  }}
-                >
-                  <Trash2 size={15} />
-                  <span>열 삭제</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="notion-table-menu-item danger"
-                  onClick={() => {
-                    editor.chain().focus().deleteTable().run();
-                    setOpenMenu(null);
-                  }}
-                >
-                  <Trash2 size={15} />
-                  <span>표 전체 삭제</span>
-                </button>
-              </>
-            )}
-          </div>,
-          document.querySelector(".app") ?? document.body,
-        )}
-    </div>,
-    containerEl,
-  );
+  return <TableOverlay key={selectionKey} containerEl={containerEl} info={info} metrics={metrics}
+    cellsForAxis={cellsForAxis} onAction={onAction} />;
 }
