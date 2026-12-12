@@ -55,7 +55,7 @@ import { episodeGroupSize, parentOfRel } from "../app/file-tree-model";
 import { type Dialog } from "../app/model";
 import TypesettingSettings from "../app/TypesettingSettings";
 import type { FileTreeController } from "../app/useFileTree";
-import EditorScroll, { type EditorScrollPositions } from "../EditorScroll";
+import EditorScroll, { EndMarker, type EditorScrollPositions } from "../EditorScroll";
 import type { MenuItem } from "../ContextMenu";
 import EpisodeProperties from "../EpisodeProperties";
 import PlatformCount from "../PlatformCount";
@@ -1197,7 +1197,7 @@ export default function MobileEditorView({
             contextMenu={false}
             images={docImages(active, !isProtected)}
           />
-          <div className="end-marker">✧</div>
+          <EndMarker />
         </article>
       </EditorScroll>
 

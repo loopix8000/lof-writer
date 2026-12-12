@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Feather } from "lucide-react";
 import { readWorkspaceState, saveWorkspaceState } from "./workspace-state";
 
 type ScrollPosition = {
@@ -9,6 +10,14 @@ type ScrollPosition = {
 };
 
 export type EditorScrollPositions = Map<string, ScrollPosition>;
+
+export function EndMarker() {
+  return (
+    <div className="end-marker" aria-hidden="true">
+      <Feather size={18} strokeWidth={1.5} />
+    </div>
+  );
+}
 
 // 문서마다 스크롤을 기억하고, 편집기 내용이 붙은 뒤 화면을 그리기 전에 복원한다.
 // interrupt가 바뀌면(출처 링크·북마크로 특정 위치로 이동) 남은 복원을 멈춰 이동한 위치를 덮어쓰지 않는다.

@@ -87,7 +87,7 @@ import { useConfirm } from "./ConfirmDialog";
 import { useDaemonUpdateNotice } from "./app/useDaemonUpdateNotice";
 import ContextMenu, { type MenuItem } from "./ContextMenu";
 import { ImageViewer } from "./CoverImage";
-import EditorScroll from "./EditorScroll";
+import EditorScroll, { EndMarker } from "./EditorScroll";
 import EpisodeBindingPicker from "./EpisodeBindingPicker";
 import EpisodeProperties, { statusItems } from "./EpisodeProperties";
 import SyncIssueBanner from "./SyncIssueBanner";
@@ -1446,6 +1446,7 @@ export default function App() {
     return (
       <div
         className="group-body"
+        style={{ "--manuscript-line-height": `${activeBox.norm.fontSize * activeBox.norm.lineHeight}px` } as React.CSSProperties}
         onMouseDownCapture={(e) => {
           if (!focused && e.button === 0 && !(e.target as Element).closest("[data-sync-actions]")) {
             e.stopPropagation();
@@ -1702,7 +1703,7 @@ export default function App() {
               images={docImages(active, !isProtected)}
             />
           </article>
-          <div className="end-marker">✧</div>
+          <EndMarker />
         </EditorScroll>
       </div>
     );

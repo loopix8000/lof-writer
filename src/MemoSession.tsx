@@ -1223,9 +1223,11 @@ export default function MemoSession({
   // 두 그룹은 같은 요소를 사용해 포커스만 바뀔 때 본문을 다시 만들지 않는다.
   function memoBody(memo: Memo, focused: boolean, visible = true, side: Side = focusedSide) {
     const groupStatus = focused ? status : "저장됨";
+    const mainBox = manuscriptBoxOf(kindOf(memo));
     return (
       <div
         className="group-body"
+        style={{ "--manuscript-line-height": `${mainBox.norm.fontSize * mainBox.norm.lineHeight}px` } as React.CSSProperties}
         onMouseDownCapture={(e) => {
           if (!focused && e.button === 0 && !(e.target as Element).closest("[data-sync-actions]")) {
             e.stopPropagation();
@@ -1288,79 +1290,74 @@ export default function MemoSession({
           </div>
         )}
         <EditorScroll key={`${memo.space}\n${memo.path}`} documentId={`${side}\n${memo.path}`} scope={workspaceKey(workspaceRoot, `memo:${memo.space}`)} positions={scrollPositions.current} visible={visible}>
-          {(() => {
-            const mainBox = manuscriptBoxOf(kindOf(memo));
-            return (
-              <article className={mainBox.className} style={mainBox.style}>
-                <input
-                  className="document-title"
-                  aria-label="메모 제목"
-                  spellCheck={false}
-                  readOnly={!focused}
-                  value={focused ? title : memo.title}
-                  placeholder="제목"
-                  onChange={(e) => {
-                    keepTab(memo);
-                    setTitle(e.target.value);
-                  }}
-                  onBlur={attempt(async () => {
-                    if (!focused) return;
-                    if (conflictRef.current) return;
-                    if (!title.trim() || title.trim() === memo.title) return setTitle(memo.title);
-                    if (!isDocPath(memo.path)) return rename(memo.path, title);
-                    await flush();
-                    await call("saveDocument", {
-                      id: memo.path.slice(DOC.length),
-                      title: title.trim(),
-                      expectedRevision: memoRef.current!.revision,
-                    });
-                    if (memoRef.current?.path === memo.path)
-                      setCurrent({ ...memoRef.current, title: title.trim() });
-                  })}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
-                    if (e.key === "Escape") {
-                      setTitle(memo.title);
-                      e.currentTarget.blur();
-                    }
-                  }}
-                />
-                <Writer
-                  key="writer"
-                  id={`memo-${memo.space}\n${memo.path}`}
-                  inactive={!focused}
-                  visible={visible}
-                  revision={memo.revision}
-                  body={memo.body}
-                  tables={kindOf(memo) !== "episode"}
-                  manualLineBreak={!!memo.manualLineBreak}
-                  copyWithBlankLines={prefs.copyWithBlankLines === true}
-                  onChange={(body) => { if (focused) edit(body); }}
-                  fontSize={mainBox.norm.fontSize}
-                  lineHeight={mainBox.norm.lineHeight}
-                  source={false}
-                  typingOptions={{
-                    autoCloseQuotes: prefs.autoCloseQuotes,
-                    autoCloseBrackets: prefs.autoCloseBrackets,
-                    smartBrackets: prefs.smartBrackets,
-                    autoSymbolReplacement: prefs.autoSymbolReplacement,
-                    autoDividerReplacement: prefs.autoDividerReplacement,
-                    quoteStyle: prefs.quoteStyle,
-                    textReplacements: prefs.textReplacements,
-                  }}
-                  editorStyle={mainBox.kindPrefs}
-                  links={kindOf(memo) !== "episode"}
-                  onOpenLink={(href, quote) => {
-                    const doc = docOf(memo);
-                    onOpenLink(href, quote, doc
-                      ? { projectId: doc.projectId, docPath: doc.relPath || "" }
-                      : memoLinkSource(memo.space, memo.path));
-                  }}
-                  images={memoImages(memo)}
-                />
-              </article>
-            );
-          })()}
+          <article className={mainBox.className} style={mainBox.style}>
+            <input
+              className="document-title"
+              aria-label="메모 제목"
+              spellCheck={false}
+              readOnly={!focused}
+              value={focused ? title : memo.title}
+              placeholder="제목"
+              onChange={(e) => {
+                keepTab(memo);
+                setTitle(e.target.value);
+              }}
+              onBlur={attempt(async () => {
+                if (!focused) return;
+                if (conflictRef.current) return;
+                if (!title.trim() || title.trim() === memo.title) return setTitle(memo.title);
+                if (!isDocPath(memo.path)) return rename(memo.path, title);
+                await flush();
+                await call("saveDocument", {
+                  id: memo.path.slice(DOC.length),
+                  title: title.trim(),
+                  expectedRevision: memoRef.current!.revision,
+                });
+                if (memoRef.current?.path === memo.path)
+                  setCurrent({ ...memoRef.current, title: title.trim() });
+              })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key === "Escape") {
+                  setTitle(memo.title);
+                  e.currentTarget.blur();
+                }
+              }}
+            />
+            <Writer
+              key="writer"
+              id={`memo-${memo.space}\n${memo.path}`}
+              inactive={!focused}
+              visible={visible}
+              revision={memo.revision}
+              body={memo.body}
+              tables={kindOf(memo) !== "episode"}
+              manualLineBreak={!!memo.manualLineBreak}
+              copyWithBlankLines={prefs.copyWithBlankLines === true}
+              onChange={(body) => { if (focused) edit(body); }}
+              fontSize={mainBox.norm.fontSize}
+              lineHeight={mainBox.norm.lineHeight}
+              source={false}
+              typingOptions={{
+                autoCloseQuotes: prefs.autoCloseQuotes,
+                autoCloseBrackets: prefs.autoCloseBrackets,
+                smartBrackets: prefs.smartBrackets,
+                autoSymbolReplacement: prefs.autoSymbolReplacement,
+                autoDividerReplacement: prefs.autoDividerReplacement,
+                quoteStyle: prefs.quoteStyle,
+                textReplacements: prefs.textReplacements,
+              }}
+              editorStyle={mainBox.kindPrefs}
+              links={kindOf(memo) !== "episode"}
+              onOpenLink={(href, quote) => {
+                const doc = docOf(memo);
+                onOpenLink(href, quote, doc
+                  ? { projectId: doc.projectId, docPath: doc.relPath || "" }
+                  : memoLinkSource(memo.space, memo.path));
+              }}
+              images={memoImages(memo)}
+            />
+          </article>
         </EditorScroll>
       </div>
     );
