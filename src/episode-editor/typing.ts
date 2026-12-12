@@ -2,7 +2,7 @@ import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { commentOpenAfter, escapeEditText } from "../../core/episode-text.mjs";
 import { commentBackspace, commentPairEnter, pairedBackspace, smartClosingEnter, typingPlan } from "../../core/typing.mjs";
-import { commentOpenBefore, hasComment } from "./decorations";
+import { commentOpenBefore, inCodeBlock, markup, taskLists } from "./decorations";
 import { parseLine } from "./commands";
 
 export type TypingContext = {
@@ -20,7 +20,7 @@ function around(view: EditorView, from: number, to: number, context: TypingConte
   const parsed = parseLine(state, line), start = line.from + parsed.prefix;
   if (from < start) return null;
   const before = state.sliceDoc(start, from), after = state.sliceDoc(to, line.to);
-  const open = commentOpenBefore(state.doc, line.number, state.field(hasComment));
+  const open = commentOpenBefore(state.doc, line.number, state.field(markup).comments);
   const inComment = commentOpenAfter(before, open);
   const options: Record<string, any> = { ...context.options(), inComment, inCode: false };
   return { line, parsed, before, after, inComment, options };
@@ -34,7 +34,14 @@ export function insertPlainText(view: EditorView, text: string, manual: boolean,
   const kept = manual ? lines : lines.filter((line, index) => line.trim() !== "" || index === 0 || index === lines.length - 1);
   const line = state.doc.lineAt(from), parsed = parseLine(state, line);
   const atStart = from === line.from && parsed.prefix === 0;
-  let insert = kept.map((item, index) => escapeEditText(item, index > 0 || atStart)).join("\n");
+  const tasks = state.facet(taskLists);
+  let insert = inCodeBlock(state, from) ? lines.join("\n") : kept.map((item, index) => {
+    const start = index > 0 || atStart;
+    if (tasks && start && /^\|.*\|\s*$/.test(item)) return item;
+    const task = tasks && start && /^[-+*][ \t]+\[([ xX])\](?:[ \t]|$)/.exec(item);
+    if (task) return "- [" + task[1] + "] " + escapeEditText(item.slice(task[0].length));
+    return escapeEditText(item, start);
+  }).join("\n");
   // 구분선 줄에는 글을 넣지 않고 다음 줄에 넣는다.
   if (parsed.kind === "hr" || parsed.kind === "image") { from = to = line.to; insert = "\n" + insert; }
   view.dispatch({
@@ -68,7 +75,7 @@ function keepListMarkerAsText(view: EditorView, at: NonNullable<ReturnType<typeo
 }
 
 function handleInput(view: EditorView, from: number, to: number, text: string, context: TypingContext) {
-  if (view.composing || view.state.readOnly) return false;
+  if (view.composing || view.state.readOnly || inCodeBlock(view.state, from)) return false;
   // 키보드 클립보드의 여러 줄 입력도 붙여 넣기와 같은 문단으로 넣는다.
   if (/[\r\n]/.test(text)) return insertPlainText(view, text, context.manualLineBreak(), from, to);
   const { state } = view, line = state.doc.lineAt(from), kind = parseLine(state, line).kind;
@@ -86,7 +93,7 @@ function handleInput(view: EditorView, from: number, to: number, text: string, c
   const at = around(view, from, to, context);
   if (!at) return false;
   const { before, after, options } = at;
-  if (keepListMarkerAsText(view, at, from, to, text)) return true;
+  if (!state.facet(taskLists) && keepListMarkerAsText(view, at, from, to, text)) return true;
   // 줄 첫머리에서 -----, ——-, ***를 입력하면 구분선으로 바꾸고 다음 줄로 옮긴다.
   if (options.autoDividerReplacement !== false && !at.inComment && from === to && after === "" &&
       at.parsed.kind === "p" && /^(?:----|——)-$|^\*{3}$/.test(before + text)) {
@@ -130,6 +137,10 @@ export const insertParagraph = (context: TypingContext) => (view: EditorView) =>
   const { state } = view;
   if (state.readOnly) return false;
   const { from, to } = state.selection.main;
+  if (inCodeBlock(state, from)) {
+    view.dispatch({ ...state.replaceSelection("\n"), userEvent: "input", scrollIntoView: true });
+    return true;
+  }
   const line = state.doc.lineAt(from);
   const parsed = parseLine(state, line);
   const continued = parsed.kind === "bullet" || parsed.kind === "task" || parsed.kind === "quote" || parsed.kind === "ordered";

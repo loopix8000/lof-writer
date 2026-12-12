@@ -2443,6 +2443,15 @@
   gap: 12px;
 }
 
+.mobile-app .preset-picker .m-pill-tab,
+.mobile-app .preset-picker .preset-card {
+  min-height: 44px;
+}
+
+.m-widget-stack .typesetting-kind-bar {
+  margin-bottom: 4px;
+}
+
 .m-widget-stack .widget {
   background: var(--panel);
   border: none;

@@ -2,15 +2,17 @@ import { EditorSelection, type ChangeSpec, type EditorState, type Line } from "@
 import type { EditorView } from "@codemirror/view";
 import { parseEditLine } from "../../core/episode-text.mjs";
 import { enclosingSourceComment } from "../comment-commands";
-import { commentOpenBefore, hasComment } from "./decorations";
+import { commentOpenBefore, inCodeBlock, markup, taskLists } from "./decorations";
+import { tableCells } from "./tables";
 
 export type MarkType = "strong" | "em" | "del";
-export type BlockType = "heading" | "quote" | "bullet" | "ordered";
+export type BlockType = "heading" | "quote" | "bullet" | "ordered" | "task";
 // 여는 기호와 닫는 기호. 취소선은 물결표 대신 <s>…</s> 태그로 쓴다(서식 편집기와 같다).
 const MARKERS: Record<MarkType, [string, string]> = { strong: ["**", "**"], em: ["*", "*"], del: ["<s>", "</s>"] };
 
 export const parseLine = (state: EditorState, line: Line) =>
-  parseEditLine(line.text, commentOpenBefore(state.doc, line.number, state.field(hasComment)));
+  inCodeBlock(state, line.from) ? parseEditLine("") :
+    parseEditLine(line.text, commentOpenBefore(state.doc, line.number, state.field(markup).comments), state.facet(taskLists));
 
 // 선택한 줄들. 선택이 다음 줄 첫머리에서 끝나면 그 줄은 넣지 않는다.
 function selectedLines(state: EditorState) {
@@ -83,19 +85,28 @@ export function toggleMark(view: EditorView, type: MarkType) {
   return true;
 }
 
-const BLOCK_PREFIX: Record<Exclude<BlockType, "ordered">, string> = { heading: "## ", quote: "> ", bullet: "- " };
+const BLOCK_PREFIX: Record<Exclude<BlockType, "ordered">, string> = { heading: "## ", quote: "> ", bullet: "- ", task: "- [ ] " };
 
 // 선택한 줄의 종류(소제목·인용·목록)를 바꾼다. 모두 그 종류이면 일반 문단으로 되돌린다.
 export function toggleBlock(view: EditorView, type: BlockType) {
   const { state } = view;
-  if (state.readOnly) return false;
-  const lines = selectedLines(state).map((line) => ({ line, parsed: parseLine(state, line) }));
-  const targets = lines.filter(({ parsed }) => parsed.kind !== "hr" && parsed.kind !== "image" && (lines.length === 1 || parsed.kind !== "empty"));
+  const tasks = state.facet(taskLists);
+  if (state.readOnly || (type === "task" && !tasks)) return false;
+  const lines = selectedLines(state);
+  let open = commentOpenBefore(state.doc, lines[0].number, state.field(markup).comments);
+  const targets = lines.flatMap((line) => {
+    if (inCodeBlock(state, line.from) || (tasks && tableCells(line.text).length)) return [];
+    const inComment = open, parsed = parseEditLine(line.text, open, tasks);
+    open = parsed.open;
+    if (inComment || parsed.kind === "hr" || parsed.kind === "image" || (lines.length > 1 && parsed.kind === "empty")) return [];
+    return [{ line, parsed }];
+  });
   if (!targets.length) return false;
   const remove = targets.every(({ parsed }) => parsed.kind === type && (type !== "heading" || parsed.level === 2));
   let number = 0;
   view.dispatch({
-    changes: targets.map(({ line, parsed }) => ({
+    // 일반 문단과 체크 항목을 함께 선택한 경우 이미 완료한 항목은 유지한다.
+    changes: targets.filter(({ parsed }) => remove || type !== "task" || parsed.kind !== "task").map(({ line, parsed }) => ({
       from: line.from,
       to: line.from + parsed.prefix,
       insert: remove ? "" : type === "ordered" ? `${++number}. ` : BLOCK_PREFIX[type],
@@ -135,7 +146,8 @@ export function convertBlankLines(view: EditorView, toManual: boolean) {
       if (previous) blanks++;
       continue;
     }
-    if (previous) {
+    if (previous && !inCodeBlock(view.state, line.from) &&
+        !(blanks === 0 && tableCells(previous.text).length && tableCells(line.text).length)) {
       const target = toManual ? blanks * 2 + 1 : Math.floor(blanks / 2);
       if (target !== blanks) changes.push({ from: previous.to, to: line.from, insert: "\n".repeat(target + 1) });
     }
@@ -146,7 +158,7 @@ export function convertBlankLines(view: EditorView, toManual: boolean) {
 }
 
 export function isCommented(view: EditorView) {
-  if (!view.state.field(hasComment)) return false;
+  if (!view.state.field(markup).comments) return false;
   const { from, to } = view.state.selection.main;
   if (from !== to && /^\s*<!--[\s\S]*-->\s*$/.test(view.state.sliceDoc(from, to))) return true;
   return !!enclosingSourceComment(view);
@@ -154,7 +166,7 @@ export function isCommented(view: EditorView) {
 
 export type ActiveFormats = {
   strong: boolean; em: boolean; del: boolean;
-  heading: boolean; quote: boolean; bullet: boolean; ordered: boolean; comment: boolean;
+  heading: boolean; quote: boolean; bullet: boolean; ordered: boolean; task: boolean; comment: boolean;
 };
 
 // 서식 막대의 켜짐 표시.
@@ -166,6 +178,6 @@ export function activeFormats(view: EditorView): ActiveFormats {
   return {
     strong: inside("strong"), em: inside("em"), del: inside("del"),
     heading: parsed.kind === "heading", quote: parsed.kind === "quote", bullet: parsed.kind === "bullet",
-    ordered: parsed.kind === "ordered", comment: isCommented(view),
+    ordered: parsed.kind === "ordered", task: parsed.kind === "task", comment: isCommented(view),
   };
 }

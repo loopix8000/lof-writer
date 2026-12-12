@@ -23,7 +23,6 @@ import {
 } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { WRITER_GLASS, useLiquidGlass } from "../liquid-glass";
-import { useEpisodeEditorShown } from "../episode-editor/preference";
 
 // 더보기 메뉴는 블러 없이 굴절만 건다.
 const MENU_GLASS = { ...WRITER_GLASS, blur: 0 };
@@ -63,7 +62,7 @@ export default function MobileEditorToolbar({
   onAddMemo,
 }: {
   disabled?: boolean;
-  /** 체크리스트 버튼을 보일지. 회차 원고는 체크리스트를 쓰지 않는다. */
+  /** 메모와 플롯에서만 체크리스트를 표시한다. */
   taskList?: boolean;
   saveDisabled?: boolean;
   canUndo?: boolean;
@@ -78,9 +77,7 @@ export default function MobileEditorToolbar({
 }) {
   const pillRef = useRef<HTMLDivElement>(null);
   useLiquidGlass(pillRef);
-  // 회차 원고와 새 집필 편집기는 체크리스트를 쓰지 않는다. 메모·플롯(서식 편집기)에서는 그대로 보인다.
-  const episodeEditor = useEpisodeEditorShown();
-  const tools = episodeEditor || !taskList ? formatTools.filter(({ action }) => action !== "taskList") : formatTools;
+  const tools = taskList ? formatTools : formatTools.filter(({ action }) => action !== "taskList");
   const quickActions = [
     ...(onHistory ? [{ key: "history", label: "이력", icon: History, onClick: onHistory, lockable: false }] : []),
     ...(onSave ? [{ key: "save", label: "저장", icon: Save, onClick: onSave, lockable: true }] : []),

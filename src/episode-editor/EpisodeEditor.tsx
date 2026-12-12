@@ -4,8 +4,8 @@ import { Annotation, Compartment, EditorState, Prec, Transaction } from "@codemi
 import { EditorView, keymap, placeholder, type ViewUpdate } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import {
-  ArrowRightLeft, Bold, Bookmark as BookmarkIcon, ClipboardPaste, Code2, Copy, Heading2, ImagePlus, Italic, List, ListOrdered,
-  MessageSquareCode, Minus, NotebookPen, Quote, Redo2, Scissors, SquareDashed, Strikethrough, Trash2, Undo2,
+  ArrowRightLeft, Bold, Bookmark as BookmarkIcon, ClipboardPaste, Code2, Copy, Heading2, ImagePlus, Italic, List, ListOrdered, ListTodo,
+  MessageSquareCode, Minus, NotebookPen, Quote, Redo2, Scissors, SquareDashed, Strikethrough, Table2, Trash2, Undo2,
 } from "lucide-react";
 import { createEpisodeEncoder, editLineText, parseEditLine, toEditText } from "../../core/episode-text.mjs";
 import { normalizeEditorStyle } from "../../core/typesetting.mjs";
@@ -16,7 +16,8 @@ import LineBreakControl from "../LineBreakControl";
 import { IMAGE_SIZES, ImageToolButton } from "../Writer";
 import { toggleSourceJsdocComment } from "../comment-commands";
 import { textCounts, type ManuscriptCounts } from "../manuscript-counts";
-import type { NoteMark } from "../note-links";
+import { noteLinkTarget, type NoteMark } from "../note-links";
+import { isRelativeDocumentLink } from "../document-links";
 import { call, type Bookmark, type WritingRules } from "../types";
 import type { UndoState } from "../useUndoState";
 import { readEditorSelection, saveEditorSelection, type EditorSession } from "../workspace-state";
@@ -28,13 +29,13 @@ import { clipboard, selectionText, type ClipboardContext } from "./clipboard";
 import {
   activeFormats, convertBlankLines, insertDivider, isCommented, toggleBlock, toggleMark, type ActiveFormats, type BlockType, type MarkType,
 } from "./commands";
-import { episodeDecorations, hasComment } from "./decorations";
+import { episodeDecorations, markup, taskLists, toggleTaskChecked } from "./decorations";
 import { findHandle, findHighlights, revealMatch } from "./find";
 import {
   deleteImage, imageFiles, images, insertImage, saveImageFiles, selectedImage, setImageWidth, type EditorImage, type ImageSource,
 } from "./images";
 import { noteMarks, setNotes } from "./notes";
-import { markEpisodeEditorShown } from "./preference";
+import { insertTable, moveCell } from "./tables";
 import { deleteBackward, deleteForward, insertParagraph, insertPlainText, typingAssist, type TypingContext } from "./typing";
 import { floatingBarInsets, revealCursorOnKeyboard } from "../floating-bars";
 
@@ -50,11 +51,10 @@ export type EpisodeEditorProps = {
   id: string;
   body: string;
   revision: string;
-  // 본문을 편집용 글로 바꾼 결과. 지원 여부를 판정할 때 이미 만든 것을 받는다.
-  initialText: string;
+  tables?: boolean;
+  links?: boolean;
+  onOpenLink?: (href: string, quote: string) => void;
   onChange: (body: string, delta?: ManuscriptCounts | null, markdownCopy?: boolean) => void;
-  // 밖에서 바뀐 본문에 지원하지 않는 문법이 들어와 이 편집기로 열 수 없게 됐을 때.
-  onUnsupported: () => void;
   countingRules?: WritingRules;
   fontSize: number;
   lineHeight: number;
@@ -84,13 +84,13 @@ export type EpisodeEditorProps = {
 };
 
 const NO_FORMATS: ActiveFormats = {
-  strong: false, em: false, del: false, heading: false, quote: false, bullet: false, ordered: false, comment: false,
+  strong: false, em: false, del: false, heading: false, quote: false, bullet: false, ordered: false, task: false, comment: false,
 };
 
 // 한 줄 안의 일반 입력만 바로 센다. 줄 종류나 줄 수가 바뀌면 전체 계산 결과를 기다린다.
 function countDelta(update: ViewUpdate, rules?: WritingRules): ManuscriptCounts | null {
   if (!rules || update.changes.empty) return null;
-  if (update.startState.field(hasComment) || update.state.field(hasComment)) return null;
+  if (update.startState.field(markup).comments || update.state.field(markup).comments) return null;
   let changed: { fromA: number; toA: number; fromB: number; toB: number } | null = null, ranges = 0;
   update.changes.iterChangedRanges((fromA, toA, fromB, toB) => { changed = { fromA, toA, fromB, toB }; ranges++; });
   if (ranges !== 1 || !changed) return null;
@@ -114,6 +114,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
   const latest = useRef(props);
   latest.current = props;
   const editable = !readOnly && !inactive;
+  const tasks = !!props.tables;
   const annotationsEnabled = !inactive && visible && (!readOnly || allowReadOnlyAnnotations);
   const flags = useRef({ editable, inactive, visible, annotationsEnabled });
   flags.current = { editable, inactive, visible, annotationsEnabled };
@@ -124,6 +125,10 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
   const lastBody = useRef(props.body);
   const pendingBody = useRef<string | null>(null);
   const encoder = useRef(createEpisodeEncoder());
+  // 복잡한 Markdown은 문단 변환을 거치지 않아도 같은 편집기에서 서식을 표시하고 편집할 수 있다.
+  const preserveMarkdown = useRef(false);
+  const serialize = (state: EditorState) =>
+    preserveMarkdown.current ? state.doc.toString() : encoder.current(state.doc.iterLines());
   const compartments = useRef({ editable: new Compartment(), attributes: new Compartment() });
   // 마지막으로 깔거나 알린 북마크 목록(같으면 다시 깔지 않는다).
   const bookmarkKey = useRef<string | null>(null);
@@ -210,9 +215,9 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     if (view.composing) { pendingBody.current = body; return; }
     pendingBody.current = null;
     lastBody.current = body;
-    if (encoder.current(view.state.doc.iterLines()) === body) return;
+    if (serialize(view.state) === body) return;
     const next = toEditText(body, latest.current.manualLineBreak === true);
-    if (!next.supported) { latest.current.onUnsupported(); return; }
+    preserveMarkdown.current = !next.supported;
     const old = view.state.doc.toString(), text = next.text;
     let start = 0, endA = old.length, endB = text.length;
     while (start < endA && start < endB && old[start] === text[start]) start++;
@@ -228,7 +233,8 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
 
   useLayoutEffect(() => {
     if (!host.current) return;
-    const text = latest.current.initialText;
+    const { text, supported } = toEditText(latest.current.body, latest.current.manualLineBreak === true);
+    preserveMarkdown.current = !supported;
     encoder.current = createEpisodeEncoder();
     lastBody.current = latest.current.body;
     pendingBody.current = null;
@@ -255,6 +261,11 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
             { key: "Mod-Shift-b", run: block("quote") },
             { key: "Mod-Shift-8", run: block("bullet") },
             { key: "Mod-Shift-7", run: block("ordered") },
+            ...(tasks ? [
+              { key: "Mod-Shift-9", run: block("task") },
+              { key: "Mod-Enter", run: toggleTaskChecked },
+              { key: "Tab", run: moveCell(1), shift: moveCell(-1) },
+            ] : []),
             ...historyKeymap,
             ...defaultKeymap,
           ]),
@@ -264,6 +275,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
           noteMarks((notes, event) => latest.current.onOpenNotes?.(notes, { x: event.clientX, y: event.clientY })),
           bookmarks(() => flags.current.annotationsEnabled && !!latest.current.onBookmarksChange),
           episodeDecorations(),
+          taskLists.of(tasks),
           findHighlights,
           images((src) => latest.current.images?.resolve(src) ?? Promise.resolve(null)),
           typingAssist(typing.current),
@@ -271,6 +283,22 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
           compartments.current.editable.of(editableExtension()),
           compartments.current.attributes.of(attributesExtension()),
           Prec.high(EditorView.domEventHandlers({
+            click(event, view) {
+              const href = (event.target as HTMLElement).closest<HTMLElement>(".ep-link")?.dataset.href;
+              const { links, onOpenLink } = latest.current;
+              if (!href || !links || !onOpenLink) return false;
+              const note = noteLinkTarget(href);
+              if (!note && !isRelativeDocumentLink(href)) return false;
+              let quote = "";
+              if (note) {
+                const doc = view.state.doc, line = doc.lineAt(view.posAtDOM(event.target as HTMLElement));
+                for (const text of doc.iterLines(line.number + 1)) {
+                  if (text.startsWith(">") && (quote = editLineText(text).trim())) break;
+                }
+              }
+              onOpenLink(href, quote);
+              return true;
+            },
             // 그림 파일을 붙여 넣거나 끌어 놓으면 작품의 assets/에 저장하고 이미지로 넣는다.
             paste: (event, view) => {
               const files = imageFiles(event.clipboardData), save = latest.current.images?.save;
@@ -305,9 +333,9 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
             }
             if (update.docChanged || update.selectionSet || update.geometryChanged) reportImageTool(update.view);
             if (update.docChanged && flags.current.editable && !external) {
-              const body = encoder.current(update.state.doc.iterLines());
+              const body = serialize(update.state);
               lastBody.current = body;
-              latest.current.onChange(body, countDelta(update, latest.current.countingRules), false);
+              latest.current.onChange(body, countDelta(update, latest.current.countingRules), preserveMarkdown.current);
             }
             // 북마크를 넣고 빼거나, 본문이 바뀌어 북마크 문단의 순서·글이 달라지면 알린다.
             const effects = update.transactions.flatMap((tr) => tr.effects);
@@ -354,7 +382,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
       viewRef.current = null;
       view.destroy();
     };
-  }, [props.id]);
+  }, [props.id, tasks]);
 
   useLayoutEffect(() => {
     if (props.body !== lastBody.current) applyExternal(props.body);
@@ -375,12 +403,6 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     }
     if (!visible || inactive) setMenu(null);
   }, [editable, inactive, visible]);
-
-  // 보이는 동안 모바일 툴바에 새 편집기가 열려 있음을 알린다.
-  useEffect(() => {
-    if (!visible || inactive) return;
-    return markEpisodeEditorShown();
-  }, [visible, inactive]);
 
   const baseFont = style.fontFamily || '"Malgun Gothic", "Segoe UI", sans-serif';
   const fontFamily = style.serifSymbols ? `"LofSerifSymbols", ${baseFont}` : baseFont;
@@ -437,6 +459,8 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     quote: (view) => toggleBlock(view, "quote"),
     bulletList: (view) => toggleBlock(view, "bullet"),
     orderedList: (view) => toggleBlock(view, "ordered"),
+    taskList: (view) => toggleBlock(view, "task"),
+    table: (view) => props.tables && insertTable(view),
     comment: toggleSourceJsdocComment,
     toggleLineBreak: () => changeLineBreak(!latest.current.manualLineBreak),
   };
@@ -708,6 +732,8 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
     { label: "인용", icon: Quote, command: "quote", active: active.quote },
     { label: "글머리 목록", icon: List, command: "bulletList", active: active.bullet },
     { label: "번호 목록", icon: ListOrdered, command: "orderedList", active: active.ordered },
+    ...(tasks ? [{ label: "체크리스트 (Ctrl+Shift+9)", icon: ListTodo, command: "taskList", active: active.task }] : []),
+    ...(props.tables ? [{ label: "표 삽입", icon: Table2, command: "table" }] : []),
     { label: "장면 구분", icon: Minus, command: "divider" },
     { label: "주석 (Ctrl+/)", icon: MessageSquareCode, command: "comment", active: active.comment },
   ];
@@ -726,6 +752,7 @@ export default function EpisodeEditor(props: EpisodeEditorProps) {
         )}
         {tools.map((tool) => (
           <button key={tool.label} type="button" aria-label={tool.label} title={tool.label}
+            aria-pressed={tool.active}
             className={tool.active ? "active" : ""}
             onMouseDown={(event) => event.preventDefault()} onClick={() => run(tool.command)}>
             <tool.icon size={16} />

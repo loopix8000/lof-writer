@@ -62,8 +62,7 @@ import { searchLine, searchPattern } from "./search-pattern";
 import { readEditorSelection, saveEditorSelection, type EditorSession } from "./workspace-state";
 import type { UndoState } from "./useUndoState";
 import FormatBar from "./FormatBar";
-import { toEditText } from "../core/episode-text.mjs";
-import { useEpisodeEditorEnabled } from "./episode-editor/preference";
+import { useLegacyEditorEnabled } from "./episode-editor/preference";
 
 const SourceEditor = lazy(() => import("./SourceEditor"));
 const EpisodeEditor = lazy(() => import("./episode-editor/EpisodeEditor"));
@@ -984,7 +983,7 @@ function RichWriter({
           sourceRef.current?.replace(from, to, "\n");
           view.dispatch({ selection: { anchor: from + 1, head: from + 1 } });
         }
-        if (view && cmd === "taskList") {
+        if (view && cmd === "taskList" && tables) {
           const { from, to } = view.state.selection.main;
           const first = view.state.doc.lineAt(from);
           const last = view.state.doc.lineAt(to > from && view.state.doc.lineAt(to).from === to ? to - 1 : to);
@@ -1676,61 +1675,13 @@ function RichWriter({
   );
 }
 
-// 회차 원고는 설정의 스위치가 켜져 있으면 새 집필 편집기로 연다. 표·링크를 쓰는 문서(메모·플롯)와 원문 편집,
-// 새 편집기가 지원하지 않는 문법이 든 회차는 서식 편집기로 연다.
+// 서식 편집기는 사용자 설정으로만 고른다. 원문 버튼을 누르면 기존 원문 편집 경로를 사용한다.
 export default function Writer(props: Parameters<typeof RichWriter>[0]) {
-  const enabled = useEpisodeEditorEnabled();
-  const candidate = enabled && !props.tables && !props.links && !props.source;
-  // 문서를 열 때 한 번만 판정한다. 편집하는 동안에는 편집기를 바꾸지 않는다.
-  const decision = useRef<{ key: string; text: string | null }>({ key: "", text: null });
-  const key = candidate ? props.id : "";
-  if (decision.current.key !== key) {
-    let text: string | null = null;
-    if (key && !requiresSource(props.body, { images: !!props.images })) {
-      const edit = toEditText(props.body, props.manualLineBreak === true);
-      if (edit.supported) text = edit.text;
-    }
-    decision.current = { key, text };
-  }
-  const [fallback, setFallback] = useState("");
-  if (!candidate || decision.current.text === null || fallback === props.id) return <RichWriter {...props} />;
+  const legacy = useLegacyEditorEnabled();
+  if (legacy || props.source) return <RichWriter {...props} />;
   return (
     <Suspense fallback={null}>
-      <EpisodeEditor
-        key={props.id}
-        id={props.id}
-        body={props.body}
-        revision={props.revision}
-        initialText={decision.current.text}
-        onChange={props.onChange}
-        onUnsupported={() => setFallback(props.id)}
-        countingRules={props.countingRules}
-        fontSize={props.fontSize}
-        lineHeight={props.lineHeight}
-        typingOptions={props.typingOptions}
-        editorStyle={props.editorStyle}
-        readOnly={props.readOnly}
-        inactive={props.inactive}
-        visible={props.visible}
-        allowReadOnlyAnnotations={props.allowReadOnlyAnnotations}
-        manualLineBreak={props.manualLineBreak}
-        copyWithBlankLines={props.copyWithBlankLines}
-        reveal={props.reveal}
-        onToggleSource={props.onToggleSource}
-        onReplaceSymbols={props.onReplaceSymbols}
-        lineBreak={props.lineBreak}
-        bookmarks={props.bookmarks}
-        onBookmarksChange={props.onBookmarksChange}
-        jumpToBookmark={props.jumpToBookmark}
-        onQuickNote={props.onQuickNote}
-        notes={props.notes}
-        onOpenNotes={props.onOpenNotes}
-        contextMenu={props.contextMenu}
-        images={props.images}
-        onCursorLine={props.onCursorLine}
-        onUndoStateChange={props.onUndoStateChange}
-        session={props.session}
-      />
+      <EpisodeEditor key={props.id} {...props} />
     </Suspense>
   );
 }

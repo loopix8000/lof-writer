@@ -6,6 +6,7 @@ import {
   Monitor,
   RefreshCw,
   Search,
+  Smartphone,
   Trash2,
   X,
 } from "lucide-react";
@@ -41,7 +42,19 @@ type Props = {
   setTypesettingKind: Dispatch<SetStateAction<"episode" | "document">>;
   targetKind: "episode" | "document";
   inPanel: boolean;
+  isMobile?: boolean;
 };
+
+type Preset = (typeof PLATFORM_STYLE_PRESETS)[number];
+type PresetEnvironment = "모바일" | "데스크톱";
+
+function isSharedPreset(preset: Preset) {
+  return preset.environment === "일반 문서 기본";
+}
+
+function presetLabel(preset: Preset) {
+  return isSharedPreset(preset) ? preset.name : `${preset.environment} ${preset.name}`;
+}
 
 export default function TypesettingSettings({
   prefs,
@@ -52,7 +65,9 @@ export default function TypesettingSettings({
   setTypesettingKind,
   targetKind,
   inPanel,
+  isMobile = false,
 }: Props) {
+  const [environment, setEnvironment] = useState<PresetEnvironment>(isMobile ? "모바일" : "데스크톱");
   const [installingFont, setInstallingFont] = useState(false);
   const [systemPickerOpen, setSystemPickerOpen] = useState(false);
   const [systemFonts, setSystemFonts] = useState<SystemFontOption[] | null>(null);
@@ -63,6 +78,11 @@ export default function TypesettingSettings({
   const targetKindInfo =
     TYPESETTING_KINDS.find((k) => k.id === targetKind) || TYPESETTING_KINDS[0];
   const kindEditorStyle = normalizeEditorStyle(prefs, targetKind);
+  const currentPreset = PLATFORM_STYLE_PRESETS.find((preset) =>
+    Object.entries(preset.style).every(
+      ([key, value]) => kindEditorStyle[key as keyof typeof kindEditorStyle] === value,
+    ),
+  );
   const userFonts = useMemo(
     () => normalizeUserFonts(prefs.userFonts) as UserFont[],
     [prefs.userFonts],
@@ -205,6 +225,33 @@ export default function TypesettingSettings({
     }
   }
 
+  function renderPreset(preset: Preset) {
+    const shared = isSharedPreset(preset);
+    const current = preset === currentPreset;
+    const { editorMaxWidth, lineHeight } = preset.style;
+    const summary = shared ? preset.environment : `폭 ${editorMaxWidth}px · 행간 ${lineHeight}`;
+    return (
+      <button
+        key={preset.id}
+        type="button"
+        className={shared ? "preset-card preset-shared" : "preset-card"}
+        aria-current={current || undefined}
+        title={inPanel ? preset.description : undefined}
+        onClick={() => {
+          saveKindPrefs(targetKind, preset.style)
+            .then(() => message(`'${targetKindInfo.label}'에 '${presetLabel(preset)}' 조판 프리셋을 적용했습니다.`))
+            .catch(report);
+        }}
+      >
+        <strong>
+          {preset.name}
+          {current && <Check size={15} aria-hidden="true" />}
+        </strong>
+        <small>{inPanel ? summary : preset.description}</small>
+      </button>
+    );
+  }
+
   return (
     <>
       <div className="typesetting-kind-bar">
@@ -236,31 +283,24 @@ export default function TypesettingSettings({
         </div>
       </div>
 
-      <h3>{targetKindInfo.label} · 플랫폼·환경 조판 프리셋</h3>
-      <p className="settings-description">
-        현재 선택한 <strong>{targetKindInfo.label}</strong> 문서 타입에 조판 프리셋을 한 번에 적용합니다.
-      </p>
-      <div className="preset-grid">
-        {PLATFORM_STYLE_PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            className="preset-card"
-            // 사이드바에서는 이름만 보이고 설명은 마우스를 올리면 보여 준다.
-            title={inPanel ? preset.description : undefined}
-            onClick={() => {
-              updateTargetPrefs(preset.style);
-              message(
-                `'${targetKindInfo.label}'에 '${preset.name} (${preset.environment})' 조판 프리셋을 적용했습니다.`,
-              );
-            }}
-          >
-            <strong>
-              {preset.name} <small>({preset.environment})</small>
-            </strong>
-            {!inPanel && <small>{preset.description}</small>}
-          </button>
-        ))}
+      <div className={inPanel ? "preset-picker compact" : "preset-picker"}>
+        <div className="preset-heading">
+          <h3>조판 프리셋</h3>
+          <span>현재 · {currentPreset ? presetLabel(currentPreset) : "직접 설정"}</span>
+        </div>
+        <PillTabs<PresetEnvironment>
+          label="조판 프리셋 환경"
+          value={environment}
+          onChange={setEnvironment}
+          items={[
+            { value: "모바일", label: "모바일", icon: <Smartphone size={15} /> },
+            { value: "데스크톱", label: "데스크톱", icon: <Monitor size={15} /> },
+          ]}
+        />
+        <div className="preset-grid" role="tabpanel" aria-label={`${environment} 조판 프리셋`}>
+          {PLATFORM_STYLE_PRESETS.filter((preset) => preset.environment === environment).map(renderPreset)}
+        </div>
+        {PLATFORM_STYLE_PRESETS.filter(isSharedPreset).map(renderPreset)}
       </div>
 
       <div className="settings-subsection">

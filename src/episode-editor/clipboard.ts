@@ -25,7 +25,9 @@ export function selectionText(state: EditorState, from: number, to: number, cont
       out.push("");
       continue;
     }
-    let text = "", at = a;
+    // 메모·플롯의 체크 항목을 통째로 복사할 때는 완료 여부도 함께 옮긴다.
+    const wholeTask = parsed.kind === "task" && a <= parsed.prefix && b === line.length;
+    let text = wholeTask ? line.text.slice(0, parsed.prefix) : "", at = a;
     for (const hide of parsed.hides) {
       if (hide.to <= at) continue;
       if (hide.from >= b) break;

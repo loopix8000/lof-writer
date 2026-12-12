@@ -150,7 +150,7 @@ export const PLATFORM_STYLE_PRESETS = [
   },
   {
     id: "lof-mobile",
-    name: "모바일",
+    name: "기본",
     environment: "모바일",
     description: "모바일 화면 폭 기준 조판 (폭 460px · 줄간격 1.8 · 들여쓰기 1em)",
     style: {

@@ -53,7 +53,6 @@ import BookmarkList from "../app/BookmarkList";
 import { icons, labels } from "../app/document-ui";
 import { episodeGroupSize, parentOfRel } from "../app/file-tree-model";
 import { type Dialog } from "../app/model";
-import type { LargeDocumentMode } from "../app/useLargeDocumentMode";
 import TypesettingSettings from "../app/TypesettingSettings";
 import type { FileTreeController } from "../app/useFileTree";
 import EditorScroll, { type EditorScrollPositions } from "../EditorScroll";
@@ -112,7 +111,6 @@ export default function MobileEditorView({
   sessionCount,
   source,
   setSource,
-  largeDocument,
   reveal,
   scrollPositions,
   tree,
@@ -170,7 +168,6 @@ export default function MobileEditorView({
   sessionCount: number;
   source: boolean;
   setSource: React.Dispatch<React.SetStateAction<boolean>>;
-  largeDocument: LargeDocumentMode;
   reveal: any;
   scrollPositions: EditorScrollPositions;
   tree: FileTreeController;
@@ -475,9 +472,7 @@ export default function MobileEditorView({
     longPressRef.current = null;
     return fired;
   };
-  // 10만 자가 넘는 문서는 열 때 고른 편집 모드를 따른다.
-  const sourceMode = source || largeDocument.sourceFor(active);
-  const { undoState, onUndoStateChange } = useUndoState(`${lib.root}\n${active.id}\n${sourceMode}`);
+  const { undoState, onUndoStateChange } = useUndoState(`${lib.root}\n${active.id}\n${source}`);
   const norm = normalizeEditorStyle(prefs, active.kind);
   const num = numberOf(active);
 
@@ -1148,7 +1143,7 @@ export default function MobileEditorView({
             }}
             fontSize={norm.fontSize}
             lineHeight={norm.lineHeight}
-            source={sourceMode}
+            source={source}
             typingOptions={{
               autoCloseQuotes: prefs.autoCloseQuotes,
               autoCloseBrackets: prefs.autoCloseBrackets,
@@ -1219,7 +1214,7 @@ export default function MobileEditorView({
         onCopy={attempt(() =>
           copyDocManuscript(
             active,
-            sourceMode || requiresSource(active.body),
+            source || requiresSource(active.body),
             false,
           ),
         )}
@@ -1264,15 +1259,12 @@ export default function MobileEditorView({
                 role="menuitem"
                 onClick={() => {
                   setMoreMenuOpen(false);
-                  if (sourceMode) {
-                    setSource(false);
-                    largeDocument.choose(active.id, false);
-                  } else setSource(true);
+                  setSource(!source);
                 }}
               >
                 <Code2 size={16} />
                 <span>
-                  {sourceMode ? "일반 편집 모드로 전환" : "Markdown 원문 편집"}
+                  {source ? "일반 편집 모드로 전환" : "Markdown 원문 편집"}
                 </span>
               </button>
 
@@ -1761,6 +1753,7 @@ export default function MobileEditorView({
                       active.kind === "episode" ? "episode" : "document"
                     }
                     inPanel={true}
+                    isMobile
                   />
                 </div>
               )}

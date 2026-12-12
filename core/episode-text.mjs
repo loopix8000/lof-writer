@@ -5,9 +5,9 @@
 // 저장 형식에 맞춰 이스케이프한다. 그래서 입력한 글자를 편집기가 바꿔 넣을 일이 없다.
 // 물결표(~)는 원고의 문장 부호라 취소선으로 읽지 않는다. 취소선은 <s>…</s> 태그로만 쓴다(core/text.mjs의 strikeTag와 같다).
 //
-// 저장 결과는 서식 편집기가 같은 원고를 읽고 저장한 본문과 같아야 한다. 같게 만들 수 없는 문법이 든 원고는
-// 지원하지 않는 원고로 판정하고, 그런 원고는 서식 편집기로 연다.
+// 편집용 글로 바꾸면 손실되는 문법이 있으면 같은 편집기에서 본문 문자열을 그대로 유지한다.
 import { escapeBlockMarkers, splitSoftBreaks } from "./text.mjs";
+import { tableStart } from "./markdown-table.mjs";
 
 const PUNCTUATION = /[\p{P}\p{S}]/u;
 const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
@@ -20,6 +20,8 @@ const START_ESCAPES = "-+#>![";
 const AFTER_BACKSLASH = "\\*<-+#>![.)";
 // 취소선 태그. 서식 편집기가 저장하는 표기(소문자 <s>)만 읽는다.
 const STRIKE_TAG = /^<\/?s>/;
+// 문서 링크는 주소와 설명을 원문 그대로 보존한다. 이미지 표기는 별도로 다룬다.
+const LINK = /\[((?:\\.|[^\]\\[])+)\]\((?:<([^>\n]+)>|((?:\\.|[^\s()\\]|\([^()]*\))+))(?:[ \t]+"[^"]*")?\)/y;
 const MARK = {
   strong: ["\uE010", "\uE011"],
   em: ["\uE012", "\uE013"],
@@ -65,6 +67,16 @@ function scanInline(src, start, mode, open) {
       continue;
     }
     const c = src[i];
+    if (c === "[" && src[i - 1] !== "!") {
+      LINK.lastIndex = i;
+      const link = LINK.exec(src);
+      if (link) {
+        flush(i);
+        items.push({ k: "link", from: i, to: LINK.lastIndex, raw: link[0], text: link[1], href: link[2] ?? link[3] });
+        i = LINK.lastIndex;
+        continue;
+      }
+    }
     if (c === "\\") {
       const next = src[i + 1] ?? "";
       const escaped = md
@@ -198,7 +210,8 @@ function pieces(src, items, delims) {
   const out = [];
   let d = 0;
   for (const item of items) {
-    if (item.k === "comment") out.push({ k: "comment", from: item.from, to: item.to, raw: src.slice(item.from, item.to) });
+    if (item.k === "link") out.push(item);
+    else if (item.k === "comment") out.push({ k: "comment", from: item.from, to: item.to, raw: src.slice(item.from, item.to) });
     else if (item.k === "tag") {
       while (d < delims.length && delims[d].from < item.from) d++;
       const delim = delims[d]?.from === item.from ? delims[d++] : null;
@@ -295,7 +308,7 @@ export function imageLine({ src, alt, title, width }) {
 }
 
 // 편집용 글 한 줄의 종류와 줄머리 기호 길이(prefix).
-function classifyEdit(line, open) {
+function classifyEdit(line, open, tasks = true) {
   if (open) return { kind: "p", prefix: 0 };
   if (line === "") return { kind: "empty", prefix: 0 };
   let m;
@@ -303,7 +316,7 @@ function classifyEdit(line, open) {
   if (/^(?:-{3,}|\*{3,})$/.test(line)) return { kind: "hr", prefix: 0 };
   if (line.startsWith("![") && parseImageLine(line)) return { kind: "image", prefix: 0 };
   if ((m = /^> ?/.exec(line))) return { kind: "quote", prefix: m[0].length };
-  // 회차 원고는 체크리스트를 쓰지 않으므로 '- [ ] 글'은 '[ ] 글'이 든 글머리 항목이다.
+  if (tasks && (m = /^[-+*] \[([ xX])\] /.exec(line))) return { kind: "task", prefix: m[0].length, checked: m[1] !== " " };
   if (/^[-+*] /.test(line)) return { kind: "bullet", prefix: 2 };
   if ((m = /^(\d{1,9})\. /.exec(line))) return { kind: "ordered", prefix: m[0].length, number: Number(m[1]) };
   return { kind: "p", prefix: 0 };
@@ -329,7 +342,9 @@ function classifyMarkdown(line) {
   if (/^>/.test(line)) return { kind: "quote" };
   // 내용이 없는 목록 표식은 서식 편집기도 글자로 읽는다.
   if (/^(?:\d{1,9}[.)]|[-+*])[ \t]*$/.test(line)) return { kind: "p", content: line.replace(/[ \t]+$/, "") };
-  // 체크리스트('- [ ] 글')는 서식 편집기도 회차에서는 체크박스로 읽지 않으므로(cached-markdown.ts) '[ ] 글'이 든 글머리 항목으로 읽는다.
+  // 빈 체크 항목도 줄 끝 공백이 제거된 상태로 다시 열 수 있다.
+  if ((m = /^[-+*][ \t]+\[([ xX])\](?:[ \t](.*))?$/.exec(line)))
+    return { kind: "task", checked: m[1] !== " ", content: m[2] ?? "" };
   if ((m = /^([-+*])[ \t]+(.*)$/.exec(line))) return listItem({ kind: "bullet", marker: m[1], content: m[2] });
   if (/^\d{1,9}\)[ \t]/.test(line)) return { reason: "괄호 번호 목록" };
   if ((m = /^(\d{1,9})\.[ \t]+(.*)$/.exec(line))) return listItem({ kind: "ordered", number: Number(m[1]), content: m[2] });
@@ -377,7 +392,7 @@ const isList = (kind) => kind === "bullet" || kind === "task" || kind === "order
 export function toEditText(body, manualLineBreak = false) {
   const lines = splitSoftBreaks(String(body ?? ""), !manualLineBreak).split("\n");
   const out = [];
-  const fail = (reason, index) => ({ supported: false, text: "", reason, line: index + 1 });
+  const fail = (reason, index) => ({ supported: false, text: String(body ?? "").replace(/\r\n?/g, "\n"), reason, line: index + 1 });
   let open = false, last = null, i = 0;
   const count = lines.length;
   const blankRun = () => {
@@ -400,6 +415,9 @@ export function toEditText(body, manualLineBreak = false) {
       items.push({ kind: "p", content: group[0] });
     } else if (/^(?:&nbsp;|\u00A0)[ \t]*$/.test(group[0]) && group.length === 1) {
       items.push({ kind: "empty" });
+    } else if (group.length > 1 && tableStart(group[0] + "\n" + group[1]) === 0 && group.every(isTableRow)) {
+      for (const row of group) out.push(row);
+      last = null;
     } else if (group.every((line) => line.startsWith(">"))) {
       if (group.length % 2 === 0) return fail("인용 안의 이어진 줄", from);
       for (let g = 0; g < group.length; g++) {
@@ -425,7 +443,8 @@ export function toEditText(body, manualLineBreak = false) {
         continue;
       }
       if (last && item === items[0]) {
-        if (isList(item.kind) && isList(last.kind) && gap > 0) return fail("목록 사이의 빈 줄", from);
+        if (isList(item.kind) && isList(last.kind) && gap > 0 && item.kind !== "task" && last.kind !== "task")
+          return fail("목록 사이의 빈 줄", from);
         if (item.kind === "quote" && last.kind === "quote" && gap === 0) return fail("이어 붙은 인용", from);
         if (item.kind === "bullet" && last.kind === "bullet" && gap === 0 && item.marker !== last.marker)
           return fail("목록 기호 섞임", from);
@@ -448,8 +467,12 @@ export function toEditText(body, manualLineBreak = false) {
   return { supported: true, text: out.join("\n") };
 }
 
+// 표의 구분선·셀 이스케이프·정렬 기호는 가공하지 않는다.
+const isTableRow = (line) => /^\s*\|.*\|\s*$/.test(line);
+
 // 편집용 글 한 줄을 본문 Markdown으로 바꾼다.
 function markdownLine(line, open) {
+  if (!open && isTableRow(line)) return { kind: "table", md: line, open };
   const kind = classifyEdit(line, open);
   if (kind.kind === "empty") return { kind: "empty", md: "", open };
   if (kind.kind === "hr") return { kind: "hr", md: "---", open };
@@ -475,8 +498,19 @@ export function createEpisodeEncoder() {
   const cache = new Map();
   return function encode(lines) {
     const out = [];
-    let open = false, previous = null, number = 0, empty = true;
+    let open = false, previous = null, number = 0, empty = true, fence = "";
     for (const line of lines) {
+      // 새로 입력한 코드 블록 안에도 목록이나 체크박스 예시가 들어갈 수 있다.
+      const marker = !open && /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fence || marker) {
+        if (previous !== null) out.push(fence ? "\n" : "\n\n");
+        out.push(line);
+        if (!fence) fence = marker[1];
+        else if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = "";
+        previous = "code";
+        empty = false;
+        continue;
+      }
       const cacheable = !open && !line.includes("<!--");
       let item = cacheable ? cache.get(line) : undefined;
       if (!item) {
@@ -496,7 +530,7 @@ export function createEpisodeEncoder() {
       }
       if (previous !== null)
         out.push(previous === "quote" && item.kind === "quote" ? "\n>\n"
-          : isList(item.kind) && item.kind === previous ? "\n"
+          : (isList(item.kind) || item.kind === "table") && item.kind === previous ? "\n"
           : "\n\n");
       out.push(md);
       empty &&= blankBlock(md);
@@ -528,9 +562,9 @@ export function commentOpenAfter(line, open = false) {
 
 // 편집기가 장식을 그릴 때 쓰는 편집용 글 한 줄의 구조.
 // hides는 숨길 기호의 범위, spans는 서식을 입힐 글의 범위, comments는 주석 범위다.
-export function parseEditLine(line, open = false) {
-  const kind = classifyEdit(line, open);
-  const result = { ...kind, hides: [], spans: [], comments: [], open };
+export function parseEditLine(line, open = false, tasks = true) {
+  const kind = classifyEdit(line, open, tasks);
+  const result = { ...kind, hides: [], spans: [], comments: [], links: [], open };
   if (kind.kind === "empty" || kind.kind === "hr") return result;
   if (kind.kind === "image") return { ...result, image: parseImageLine(line) };
   const parsed = parseInline(line, kind.prefix, "edit", open);
@@ -538,7 +572,11 @@ export function parseEditLine(line, open = false) {
   for (const part of parsed.parts) {
     if (part.k === "delim") result.hides.push({ from: part.from, to: part.to, type: "mark" });
     else if (part.k === "comment") result.comments.push({ from: part.from, to: part.to });
-    else if (part.esc) result.hides.push({ from: part.from, to: part.from + 1, type: "escape" });
+    else if (part.k === "link") {
+      const from = part.from + 1, to = from + part.text.length;
+      result.links.push({ from, to, href: part.href });
+      result.hides.push({ from: part.from, to: from, type: "mark" }, { from: to, to: part.to, type: "mark" });
+    } else if (part.esc) result.hides.push({ from: part.from, to: part.from + 1, type: "escape" });
   }
   result.spans = parsed.spans;
   result.open = parsed.open;
@@ -559,8 +597,8 @@ export function escapeEditText(text, start = false) {
 }
 
 // 커서가 들어가면 안 되는 줄머리 범위의 길이. 구분선은 줄 전체가 숨겨지므로 줄 길이다.
-export function editPrefixLength(line, open = false) {
-  const kind = classifyEdit(line, open);
+export function editPrefixLength(line, open = false, tasks = true) {
+  const kind = classifyEdit(line, open, tasks);
   return kind.kind === "hr" || kind.kind === "image" ? line.length : kind.prefix;
 }
 
@@ -570,7 +608,7 @@ export function editLineText(line, open = false, comments = false) {
   const kind = classifyEdit(line, open);
   if (kind.kind === "empty" || kind.kind === "hr" || kind.kind === "image") return "";
   return parseInline(line, kind.prefix, "edit", open).parts
-    .map((part) => (part.k === "lit" ? part.lit : part.k === "comment" && comments ? part.raw : "")).join("");
+    .map((part) => (part.k === "lit" ? part.lit : part.k === "link" ? part.text : part.k === "comment" && comments ? part.raw : "")).join("");
 }
 
 // 줄마다 맨 위 블록 번호를 매긴다. 서식 편집기와 같게 이어진 목록·인용은 한 블록, 빈 줄도 한 블록으로 센다.

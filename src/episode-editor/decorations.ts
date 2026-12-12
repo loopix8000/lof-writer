@@ -1,25 +1,52 @@
-import { EditorState, StateEffect, StateField, type Extension, type Range, type Text } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { EditorState, Facet, StateEffect, StateField, type Extension, type Range, type Text } from "@codemirror/state";
+import { isolateHistory } from "@codemirror/commands";
+import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { commentOpenAfter, editPrefixLength, parseEditLine } from "../../core/episode-text.mjs";
 import { ImageWidget } from "./images";
+import { tableCells, tableSeparator } from "./tables";
 
 const COMMENT_OPEN = "<!--";
+export const taskLists = Facet.define<boolean, boolean>({ combine: (values) => values.includes(true) });
 
-// 원고 어딘가에 주석 열기가 있는지. 없으면 줄마다 주석 상태를 따질 필요가 없다.
-export const hasComment = StateField.define<boolean>({
-  create: (state) => state.doc.toString().includes(COMMENT_OPEN),
+// 코드 울타리 안의 예문은 체크 항목이나 링크가 아니다. 경계가 바뀔 때만 범위를 다시 구한다.
+const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/gm;
+const boundary = /<!--|^ {0,3}(?:`{3,}|~{3,})/m;
+function scanBlocks(text: string) {
+  const code: { from: number; to: number }[] = [];
+  let start = -1, marker = "";
+  for (const match of text.matchAll(fence)) {
+    if (start < 0) {
+      start = match.index!;
+      marker = match[1];
+    } else if (match[1].startsWith(marker) && !match[2].trim()) {
+      code.push({ from: start, to: match.index! + match[0].length });
+      start = -1;
+    }
+  }
+  if (start >= 0) code.push({ from: start, to: text.length });
+  return { comments: text.includes(COMMENT_OPEN), code };
+}
+
+export const markup = StateField.define<ReturnType<typeof scanBlocks>>({
+  create: (state) => scanBlocks(state.doc.toString()),
   update(value, tr) {
     if (!tr.docChanged) return value;
     let touched = false;
     tr.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
       if (touched) return;
       const before = tr.startState.doc, after = tr.newDoc;
-      touched = before.sliceString(before.lineAt(fromA).from, before.lineAt(toA).to).includes(COMMENT_OPEN) ||
-        after.sliceString(after.lineAt(fromB).from, after.lineAt(toB).to).includes(COMMENT_OPEN);
+      touched = boundary.test(before.sliceString(before.lineAt(fromA).from, before.lineAt(toA).to)) ||
+        boundary.test(after.sliceString(after.lineAt(fromB).from, after.lineAt(toB).to));
     });
-    return touched ? tr.newDoc.toString().includes(COMMENT_OPEN) : value;
+    if (touched) return scanBlocks(tr.newDoc.toString());
+    if (!value.code.length) return value;
+    return { ...value, code: value.code.map(({ from, to }) => ({ from: tr.changes.mapPos(from), to: tr.changes.mapPos(to, 1) })) };
   },
 });
+
+export function inCodeBlock(state: EditorState, pos: number) {
+  return state.field(markup).code.some(({ from, to }) => pos >= from && pos <= to);
+}
 
 // number번째 줄 첫머리에서 앞 줄의 주석이 열려 있는지.
 export function commentOpenBefore(doc: Text, number: number, comments: boolean) {
@@ -37,6 +64,56 @@ const marks = {
   del: Decoration.mark({ class: "ep-del" }),
 };
 const comment = Decoration.mark({ class: "jsdoc-comment" });
+const cell = Decoration.mark({ class: "ep-cell" });
+const pipe = Decoration.mark({ class: "ep-pipe" });
+
+// 체크 표시 한 글자만 바꿔 커서·선택을 유지하고, 본문 입력과 별개로 실행 취소한다.
+export function toggleTaskChecked(view: EditorView, pos = view.state.selection.main.head) {
+  const { state } = view;
+  if (state.readOnly || !state.facet(taskLists)) return false;
+  const line = state.doc.lineAt(pos);
+  if (inCodeBlock(state, line.from)) return false;
+  const parsed = parseEditLine(line.text, commentOpenBefore(state.doc, line.number, state.field(markup).comments));
+  if (parsed.kind !== "task") return false;
+  const from = line.from + parsed.prefix - 3;
+  view.dispatch({
+    changes: { from, to: from + 1, insert: parsed.checked ? " " : "x" },
+    annotations: isolateHistory.of("full"),
+    userEvent: "input",
+  });
+  return true;
+}
+
+class TaskCheckbox extends WidgetType {
+  constructor(readonly checked: boolean, readonly disabled: boolean, readonly text: string) {
+    super();
+  }
+  eq(other: TaskCheckbox) {
+    return this.checked === other.checked && this.disabled === other.disabled && this.text === other.text;
+  }
+  toDOM(view: EditorView) {
+    const label = document.createElement("label");
+    label.className = "ep-checkbox";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    label.append(input);
+    this.updateDOM(label);
+    // 터치로 체크할 때 본문 커서를 옮기거나 키보드를 열지 않는다.
+    label.addEventListener("pointerdown", (event) => event.preventDefault());
+    input.addEventListener("change", () => {
+      if (!toggleTaskChecked(view, view.posAtDOM(label))) input.checked = !input.checked;
+    });
+    return label;
+  }
+  updateDOM(label: HTMLElement) {
+    const input = label.firstElementChild as HTMLInputElement;
+    input.checked = this.checked;
+    input.disabled = this.disabled;
+    input.setAttribute("aria-label", `완료 여부: ${this.text || "빈 체크 항목"}`);
+    label.title = this.disabled ? "" : "완료 표시 전환 (Ctrl+Enter)";
+    return true;
+  }
+}
 
 // 번호 목록에서 이 줄이 몇 번째인지. 저장할 때처럼 목록의 첫 번호에서 차례로 센다.
 function orderedNumber(doc: Text, number: number, own: number) {
@@ -50,24 +127,38 @@ function orderedNumber(doc: Text, number: number, own: number) {
 }
 
 function build(view: EditorView) {
-  const { doc } = view.state, comments = view.state.field(hasComment);
+  const { doc } = view.state, comments = view.state.field(markup).comments, tasks = view.state.facet(taskLists);
   const decorations: Range<Decoration>[] = [], atomic: Range<Decoration>[] = [];
   let done = 0;
   for (const range of view.visibleRanges) {
     let line = doc.lineAt(range.from);
     let open = commentOpenBefore(doc, line.number, comments);
     for (;;) {
-      if (line.number > done) {
+      if (inCodeBlock(view.state, line.from)) {
+        decorations.push(Decoration.line({ class: "ep-code" }).range(line.from));
+      } else if (line.number > done) {
         done = line.number;
-        const parsed = parseEditLine(line.text, open);
+        const parsed = parseEditLine(line.text, open, tasks);
         const before = line.number > 1 ? doc.line(line.number - 1).text : "";
         const after = line.number < doc.lines ? doc.line(line.number + 1).text : "";
-        const hide = (from: number, to: number) => {
-          const item = hidden.range(line.from + from, line.from + to);
+        const hide = (from: number, to: number, decoration = hidden) => {
+          const item = decoration.range(line.from + from, line.from + to);
           decorations.push(item);
           atomic.push(item);
         };
         let className = "", attributes: Record<string, string> | undefined;
+        const cells = tasks && !open ? tableCells(line.text) : [];
+        if (cells.length && (before.startsWith("|") || after.startsWith("|"))) {
+          className = "ep-row";
+          if (tableSeparator(line.text)) className += " ep-separator";
+          else if (tableSeparator(after)) className += " ep-header";
+          attributes = { style: `--ep-columns:${cells.length}` };
+          decorations.push(pipe.range(line.from, line.from + 1));
+          for (const { from, to } of cells) {
+            if (to > from) decorations.push(cell.range(line.from + from, line.from + to));
+            decorations.push(pipe.range(line.from + to, line.from + to + 1));
+          }
+        }
         if (parsed.kind === "heading") className = `ep-heading ep-h${parsed.level}`;
         else if (parsed.kind === "hr") {
           className = "ep-hr";
@@ -95,9 +186,18 @@ function build(view: EditorView) {
           if (!outside.trim()) className += " comment-line";
         }
         if (className) decorations.push(Decoration.line({ class: className.trim(), attributes }).range(line.from));
-        for (const item of parsed.hides) hide(item.from, item.to);
+        for (const item of parsed.hides) {
+          if (parsed.kind === "task" && item.type === "prefix") {
+            const widget = new TaskCheckbox(!!parsed.checked, view.state.readOnly, line.text.slice(parsed.prefix));
+            hide(item.from, item.to, Decoration.replace({ widget }));
+          } else hide(item.from, item.to);
+        }
         for (const item of parsed.spans)
           if (item.to > item.from) decorations.push(marks[item.type].range(line.from + item.from, line.from + item.to));
+        for (const link of parsed.links) {
+          const mark = Decoration.mark({ class: "ep-link", attributes: { "data-href": link.href, title: link.href } });
+          decorations.push(mark.range(line.from + link.from, line.from + link.to));
+        }
         for (const item of parsed.comments) decorations.push(comment.range(line.from + item.from, line.from + item.to));
         open = parsed.open;
       }
@@ -122,7 +222,8 @@ const plugin = ViewPlugin.fromClass(
     }
     update(update: ViewUpdate) {
       const refreshed = update.transactions.some((tr) => tr.effects.some((effect) => effect.is(refreshDecorations)));
-      if (!update.docChanged && !update.viewportChanged && !refreshed && !this.stale) return;
+      const readOnlyChanged = update.startState.readOnly !== update.state.readOnly;
+      if (!update.docChanged && !update.viewportChanged && !readOnlyChanged && !refreshed && !this.stale) return;
       if (update.view.composing && !refreshed) {
         if (update.docChanged) {
           this.decorations = this.decorations.map(update.changes);
@@ -158,8 +259,9 @@ const cursorAfterPrefix = EditorState.transactionFilter.of((tr) => {
   const doc = tr.newDoc, line = doc.lineAt(selection.head);
   const offset = selection.head - line.from;
   if (offset >= line.length && line.length > 0 && offset > 0) return tr;
-  const open = commentOpenBefore(doc, line.number, tr.startState.field(hasComment));
-  const prefix = editPrefixLength(line.text, open);
+  if (tr.startState.field(markup).code.length && inCodeBlock(tr.startState, tr.changes.invertedDesc.mapPos(line.from))) return tr;
+  const open = commentOpenBefore(doc, line.number, tr.startState.field(markup).comments);
+  const prefix = editPrefixLength(line.text, open, tr.startState.facet(taskLists));
   if (offset >= prefix) return tr;
   // 글 첫머리에서 왼쪽으로 움직였으면 앞 줄 끝으로 보낸다.
   const previous = tr.changes.mapPos(tr.startState.selection.main.head);
@@ -170,7 +272,7 @@ const cursorAfterPrefix = EditorState.transactionFilter.of((tr) => {
 
 export function episodeDecorations(): Extension {
   return [
-    hasComment,
+    markup,
     plugin,
     EditorView.atomicRanges.of((view) => view.plugin(plugin)?.atomic ?? Decoration.none),
     cursorAfterPrefix,

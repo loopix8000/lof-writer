@@ -147,7 +147,7 @@ declare module "*.mjs" {
   export function fromEditText(text: string): string;
   export function createEpisodeEncoder(): (lines: Iterable<string>) => string;
   export function commentOpenAfter(line: string, open?: boolean): boolean;
-  export function parseEditLine(line: string, open?: boolean): {
+  export function parseEditLine(line: string, open?: boolean, tasks?: boolean): {
     kind: "p" | "empty" | "heading" | "hr" | "image" | "quote" | "bullet" | "task" | "ordered";
     image?: { src: string; alt: string; title: string | null; width: number | null } | null;
     prefix: number;
@@ -157,10 +157,11 @@ declare module "*.mjs" {
     hides: { from: number; to: number; type: "prefix" | "mark" | "escape" }[];
     spans: { from: number; to: number; type: "strong" | "em" | "del" }[];
     comments: { from: number; to: number }[];
+    links: { from: number; to: number; href: string }[];
     open: boolean;
   };
   export function editLineText(line: string, open?: boolean, comments?: boolean): string;
-  export function editPrefixLength(line: string, open?: boolean): number;
+  export function editPrefixLength(line: string, open?: boolean, tasks?: boolean): number;
   export function parseImageLine(line: string): { src: string; alt: string; title: string | null; width: number | null } | null;
   export function imageLine(image: { src?: string; alt?: string; title?: string | null; width?: number | null }): string;
   export function escapeEditText(text: string, start?: boolean): string;

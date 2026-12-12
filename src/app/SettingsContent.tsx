@@ -272,10 +272,10 @@ export default function SettingsContent({
               />
               <GlassSettings mobile={isMobile} prefs={prefs} savePrefs={savePrefs} report={report} />
               <SettingsToggle
-                label="새 집필 편집기"
-                description="회차 원고를 더 가벼운 편집기로 엽니다. 끄면 기존 편집기로 엽니다. 메모·플롯과, 표·링크·체크리스트처럼 새 편집기가 다루지 않는 서식이 든 회차는 켜 두어도 기존 편집기로 열립니다."
-                checked={prefs.episodeEditorBeta !== false}
-                onChange={(checked) => savePrefs({ episodeEditorBeta: checked }).catch(report)}
+                label="이전 편집기 사용"
+                description="회차 원고와 메모, 플롯을 이전 편집기로 엽니다. 끄면 새 편집기를 사용합니다."
+                checked={prefs.useLegacyEditor === true}
+                onChange={(checked) => savePrefs({ useLegacyEditor: checked }).catch(report)}
               />
             </div>
             <h3>내 서재</h3>
@@ -339,6 +339,7 @@ export default function SettingsContent({
               setTypesettingKind={setTypesettingKind}
               targetKind={typesettingKind}
               inPanel={false}
+              isMobile={isMobile}
             />}
           </section>
           <section id="settings-autocomplete" className="settings-section" hidden={settingsPage !== "autocomplete"}>

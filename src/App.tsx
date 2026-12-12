@@ -60,7 +60,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { applyGlassOpacity, setLiquidGlassEnabled } from "./liquid-glass";
-import { setEpisodeEditorEnabled } from "./episode-editor/preference";
+import { legacyEditorPreference, setLegacyEditorEnabled } from "./episode-editor/preference";
 import {
   lineBreakDefault,
   normalizeStatus,
@@ -84,7 +84,6 @@ import {
 } from "../core/typing.mjs";
 import { globalView, initialNavigation, requiresDocumentSource, sameDocumentContent, withDocumentDraft, type Destination, type Dialog, type EditorTab, type Navigation, type Side } from "./app/model";
 import { useConfirm } from "./ConfirmDialog";
-import { useLargeDocumentMode } from "./app/useLargeDocumentMode";
 import { useDaemonUpdateNotice } from "./app/useDaemonUpdateNotice";
 import ContextMenu, { type MenuItem } from "./ContextMenu";
 import { ImageViewer } from "./CoverImage";
@@ -155,10 +154,9 @@ export default function App() {
     setLiquidGlassEnabled(prefs.liquidGlass !== false);
     applyGlassOpacity(prefs.liquidGlassOpacity);
   }, [prefs.liquidGlass, prefs.liquidGlassOpacity]);
-  // 새 집필 편집기 스위치는 편집기를 부르는 화면을 거치지 않고 Writer에 바로 알린다.
   useLayoutEffect(() => {
-    setEpisodeEditorEnabled(prefs.episodeEditorBeta !== false);
-  }, [prefs.episodeEditorBeta]);
+    setLegacyEditorEnabled(prefs.useLegacyEditor === true);
+  }, [prefs.useLegacyEditor]);
   const [lib, setLib] = useState<Library>(empty),
     [loaded, setLoaded] = useState(false),
     [view, setView] = useState("library"),
@@ -372,7 +370,7 @@ export default function App() {
       }
       initialized.current=true;
       initializeWorkspaceState(data.preferences.workspaceSessions, report);
-      setPrefs(p=>({...p,...data.preferences}));
+      setPrefs(p => ({ ...p, ...data.preferences, useLegacyEditor: legacyEditorPreference(data.preferences) }));
       if(!data.preferences.setupComplete)setDialog({type:'setup',writing:normalizeWriting(data.preferences.defaultWriting)});
     }
     // 아직 처리 중인 변경은 다시 읽은 서재에도 덧씌워 화면이 예전 상태로 돌아가지 않게 한다.
@@ -433,9 +431,6 @@ export default function App() {
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
   useDaemonUpdateNotice(loaded, autoSync.channels?.realtime?.daemonUpdates, confirm, () => openSettings("serverSync"), report);
-  const largeDocument = useLargeDocumentMode(active, confirm);
-  // 원문 편집 전환과 10만 자가 넘는 문서에서 고른 모드를 함께 본다.
-  const sourceFor = (doc: Doc) => source || largeDocument.sourceFor(doc);
   // 실시간 동기화가 그룹 방식으로 바뀌며 이전 장치 연결을 초기화했다면 서재를 연 뒤 한 번 안내한다.
   const resetNoticeShown = useRef(false);
   useEffect(() => {
@@ -780,7 +775,7 @@ export default function App() {
         : await call<Doc>("readDocument", { id: targetDoc.id });
     const copyAsMarkdown =
       rawMarkdown ??
-      (active?.id === latest.id && (sourceFor(latest) || requiresSource(latest.body)));
+      (active?.id === latest.id && (source || requiresSource(latest.body)));
     if (copyAsMarkdown) {
       await call("copyManuscript", { id: latest.id, text: stripJsdocComments(latest.body) });
       if (notify) message("Markdown 원문을 복사했습니다.");
@@ -861,7 +856,7 @@ export default function App() {
     else await goView("project", id);
   }
   function docMenu(d: Doc): MenuItem[] {
-    const rawCopy = active?.id === d.id && (sourceFor(active) || requiresDocumentSource(active));
+    const rawCopy = active?.id === d.id && (source || requiresDocumentSource(active));
     return [
       { label: "열기", action: attempt(() => openDoc(d.id, false)) },
       // 미리보기 탭을 바꾸지 않고 고정 탭으로 연다(더블클릭과 같다).
@@ -1179,7 +1174,7 @@ export default function App() {
       }
       const data = await refresh();
       if (data) {
-        setPrefs((current) => ({ ...current, ...data.preferences }));
+        setPrefs((current) => ({ ...current, ...data.preferences, useLegacyEditor: legacyEditorPreference(data.preferences) }));
         for (const doc of data.documents) {
           const retained = getRetainedDocument(doc.id);
           if (retained) retainDocument({ ...retained, path: doc.path, relPath: doc.relPath });
@@ -1544,12 +1539,12 @@ export default function App() {
             <button
               aria-label="본문 텍스트 복사"
               title={
-                sourceFor(active) || requiresDocumentSource(active)
+                source || requiresDocumentSource(active)
                   ? "Markdown 원문 복사"
                   : "본문 복사"
               }
               // 분할 화면에서는 이 칸의 문서가 전체 활성 문서와 다를 수 있으므로 표시한 방식 그대로 복사한다.
-              onClick={attempt(() => copyDocManuscript(active, sourceFor(active) || requiresDocumentSource(active)))}
+              onClick={attempt(() => copyDocManuscript(active, source || requiresDocumentSource(active)))}
             >
               <Copy size={18} />
             </button>
@@ -1659,11 +1654,8 @@ export default function App() {
               onChange={(body, delta, markdownCopy) => { if (focused) { counter.update(body, delta); edit({ body }, markdownCopy); } }}
               fontSize={activeBox.norm.fontSize}
               lineHeight={activeBox.norm.lineHeight}
-              source={sourceFor(active)}
-              onToggleSource={() => {
-                if (!sourceFor(active)) setSource(true);
-                else { setSource(false); largeDocument.choose(active.id, false); }
-              }}
+              source={source}
+              onToggleSource={() => setSource(!source)}
               typingOptions={{
                 autoCloseQuotes: prefs.autoCloseQuotes,
                 autoCloseBrackets: prefs.autoCloseBrackets,
@@ -1971,7 +1963,6 @@ export default function App() {
         sessionCount={sessionCount}
         source={source}
         setSource={setSource}
-        largeDocument={largeDocument}
         reveal={reveal}
         scrollPositions={session.scrollPositions}
         tree={fileTree}
