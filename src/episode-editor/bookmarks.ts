@@ -33,20 +33,29 @@ export const bookmarkField = StateField.define<BookmarkState>({
       if (flash !== null) flash = tr.changes.mapPos(flash, -1);
     }
     for (const effect of tr.effects) {
-      if (effect.is(setBookmarks)) marks = valid(tr.newDoc, effect.value);
-      else if (effect.is(toggleBookmark))
-        marks = marks.includes(effect.value) ? marks.filter((pos) => pos !== effect.value) : valid(tr.newDoc, [...marks, effect.value]);
-      else if (effect.is(hoverLine)) hover = effect.value;
+      if (effect.is(setBookmarks)) {
+        marks = valid(tr.newDoc, effect.value);
+        if (flash !== null && !marks.includes(flash)) flash = null;
+      } else if (effect.is(toggleBookmark)) {
+        const removing = marks.includes(effect.value);
+        marks = removing ? marks.filter((pos) => pos !== effect.value) : valid(tr.newDoc, [...marks, effect.value]);
+        if (removing && flash === effect.value) flash = null;
+      } else if (effect.is(hoverLine)) hover = effect.value;
       else if (effect.is(flashLine)) flash = effect.value;
     }
     return marks === value.marks && hover === value.hover && flash === value.flash ? value : { marks, hover, flash };
   },
   provide: (field) => EditorView.decorations.compute([field], (state) => {
-    const { marks, hover, flash } = state.field(field), length = state.doc.length;
-    const lines = marks.map((pos) => bookmarkedLine.range(pos));
-    if (hover !== null && hover <= length) lines.push(Decoration.line({ class: "bookmark-target" }).range(state.doc.lineAt(hover).from));
-    if (flash !== null && flash <= length) lines.push(Decoration.line({ class: "bookmark-flash" }).range(state.doc.lineAt(flash).from));
-    return Decoration.set(lines, hover !== null || flash !== null);
+    // 리본은 여백 칸에서만 그린다. 본문에는 일시적인 강조만 한 줄에 하나씩 적용한다.
+    const { hover, flash } = state.field(field), length = state.doc.length;
+    if (hover === null && flash === null) return Decoration.none;
+    const lines = new Map<number, string>();
+    if (hover !== null && hover <= length) lines.set(state.doc.lineAt(hover).from, "bookmark-target");
+    if (flash !== null && flash <= length) {
+      const pos = state.doc.lineAt(flash).from;
+      lines.set(pos, lines.has(pos) ? "bookmark-target bookmark-flash" : "bookmark-flash");
+    }
+    return Decoration.set([...lines].map(([pos, name]) => Decoration.line({ class: name }).range(pos)), true);
   }),
 });
 
@@ -94,7 +103,6 @@ export function bookmarkTarget(doc: Text, pos: number) {
 class Ribbon extends GutterMarker {
   elementClass = "bookmarked";
 }
-const bookmarkedLine = Decoration.line({ class: "bookmarked" });
 const ribbon = new Ribbon();
 
 // 왼쪽 여백의 북마크 자리. 모든 줄에 누를 자리를 두고 리본은 CSS로 그린다.

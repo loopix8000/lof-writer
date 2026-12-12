@@ -6567,11 +6567,11 @@ input.property-text {
   animation: bookmark-flash 1.2s ease-out;
 }
 @keyframes bookmark-flash {
-  from {
-    background: color-mix(in srgb, var(--bookmark) 14%, transparent);
+  0%, 20% {
+    background-color: color-mix(in srgb, var(--bookmark) 22%, transparent);
   }
   to {
-    background: transparent;
+    background-color: transparent;
   }
 }
 /* 위젯 보드 머리의 북마크 버튼과, 위젯 자리에 펼치는 북마크 목록 */

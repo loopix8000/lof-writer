@@ -29,6 +29,7 @@ class MainActivity : TauriActivity() {
   private var pinCoverView: View? = null
   private var imeVisible = false
   private var activeActionMode: ActionMode? = null
+  private var closingBookmarkMenu = false
   @Volatile private var externalScreenOpen = false
   @Volatile private var canBookmark = false
   @Volatile private var bookmarked = false
@@ -101,7 +102,7 @@ class MainActivity : TauriActivity() {
       this@MainActivity.commented = commented
       if (changed) {
         runOnUiThread {
-          activeActionMode?.invalidate()
+          if (!closingBookmarkMenu) activeActionMode?.invalidate()
         }
       }
     }
@@ -356,6 +357,7 @@ class MainActivity : TauriActivity() {
       private val originals = IdentityHashMap<MenuItem, MenuItem>()
 
       override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+        if (closingBookmarkMenu) return false
         activeActionMode = mode
         val created = callback.onCreateActionMode(mode, menu)
         val added = applyEditorActionMenu(menu)
@@ -368,6 +370,7 @@ class MainActivity : TauriActivity() {
       }
 
       override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
+        if (closingBookmarkMenu) return false
         activeActionMode = mode
         val prepared = callback.onPrepareActionMode(mode, menu)
         val changed = applyEditorActionMenu(menu)
@@ -396,10 +399,15 @@ class MainActivity : TauriActivity() {
             return true
           }
           MENU_ID_BOOKMARK -> {
-            webView?.evaluateJavascript(
+            if (closingBookmarkMenu) return true
+            val editor = webView ?: run { mode.finish(); return true }
+            // 편집기가 선택 위치를 읽을 때까지 유지하되, 북마크 변경으로 닫을 메뉴가 다시 열리지 않게 한다.
+            closingBookmarkMenu = true
+            editor.evaluateJavascript(
               "(function(){ try { if (typeof window.__lofEditorContextAction === 'function') window.__lofEditorContextAction('bookmark'); } catch(e) {} })()"
             ) {
               mode.finish()
+              editor.postOnAnimation { closingBookmarkMenu = false }
             }
             return true
           }

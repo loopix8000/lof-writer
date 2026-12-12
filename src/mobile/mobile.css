@@ -1734,7 +1734,8 @@
 
 .m-manuscript-sheet {
   padding-block: 14px 100px;
-  --bookmark-inset: max(0px, 17px - var(--editor-padding-x, 20px));
+  --bookmark-space: min(17px, var(--editor-padding-x, 20px));
+  --bookmark-width: clamp(2px, var(--bookmark-space), 14px);
   min-height: 100%;
   /* 세로 flex인 스크롤 상자 안에서 화면 높이로 줄어들면 원고가 판 밖으로 넘쳐, 새 집필 편집기가 이 판을
      스크롤 상자로 잘못 알고 찾기·북마크 위치를 엉뚱하게 잡는다. 원고 길이만큼 늘어나게 한다. */
@@ -1841,18 +1842,15 @@
   user-select: text;
 }
 
-/* 여백이 리본보다 좁으면 북마크가 있는 문단에서만 부족한 폭을 확보한다. */
-.m-manuscript-sheet .episode-editor .cm-line.bookmarked,
-.m-manuscript-sheet .editor-content .tiptap > .bookmarked {
-  margin-left: var(--bookmark-inset);
-}
+/* 좁은 여백에서는 리본만 줄인다. 문단 폭과 들여쓰기, 줄바꿈은 그대로 유지한다. */
 .m-manuscript-sheet .ep-bookmark-gutter .cm-gutterElement.bookmarked::before {
-  transform: translateX(var(--bookmark-inset));
+  width: var(--bookmark-width);
+  transform: translateX(calc(17px - var(--bookmark-space)));
 }
 .mobile-app .editor-content.bookmarkable .tiptap > :is(p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, pre):not(.is-editor-empty)::before,
 .mobile-app .editor-content .tiptap > .bookmarked::before {
-  left: -17px;
-  width: 14px;
+  left: calc(0px - var(--bookmark-space, 17px));
+  width: var(--bookmark-width, 14px);
   pointer-events: none;
   -webkit-mask-position: center 0.22em;
   mask-position: center 0.22em;
