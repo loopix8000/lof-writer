@@ -4033,6 +4033,9 @@
 /* 집필 에디터 내부 데스크톱 여백 제거 및 터치 컨트롤 가시성 보장 */
 .mobile-app .editor-scroll {
   padding: 0 !important;
+  /* 모바일은 기본 얇은 스크롤바를 쓰고, 폭을 차지하는 환경에서도 본문 중심을 유지한다. */
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
 }
 
 .mobile-app .editor-find.is-floating {
